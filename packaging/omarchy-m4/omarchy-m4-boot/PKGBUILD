@@ -5,7 +5,7 @@
 # and the m1n1-* notices from display/j713/m1n1-base/, by tools/build-m4-packages.py.
 pkgname=omarchy-m4-boot
 pkgver=1
-pkgrel=19
+pkgrel=20
 pkgdesc='Keeps the J713 boot.bin in step with the packaged M4 kernel and devicetree'
 arch=('aarch64')
 url='https://github.com/kazuhidet/Omarchy-M4-Native'
@@ -25,6 +25,10 @@ license=('MIT' 'GPL-2.0-only' 'GPL-2.0-or-later OR MIT' 'BSD-2-Clause OR GPL-2.0
 # and setup does not count the marker as pending audio work. A markerless
 # reverse state names the verified stock backup only when both halves match;
 # a missing or corrupt backup does not ask for a reboot.
+# Boot 1-20 adds the early-root transition table (KNOWN_EARLY_ROOTS): with a
+# staged known early-root archive it moves only that gzip and keeps the owner's
+# firmware CPIO byte for byte. This package stages no archive yet, so the
+# initramfs is still kept whole (docs/package-channel.md, "Early-root transitions").
 # Boot 1-19 preserves an interrupted journal, including a held resume, and the
 # notch helper uses that resume command. A non-regular hold is refused, a
 # non-string kernel pin is refused, and a refusal names the rooted recovery
@@ -49,7 +53,7 @@ source=('m4-boot-compose.py' '90-omarchy-m4-boot.hook' 'm4-update-check.py'
         'm1n1-LICENSE' 'm1n1-README.md' 'm1n1-LICENSE.BSD-2.libfdt' 'm1n1-LICENSE.BSD-3.arm'
         'm1n1-LICENSE.BSD-3.dwc3' 'm1n1-LICENSE.CC0' 'm1n1-LICENSE.GPL-2' 'm1n1-LICENSE.minlzma'
         'm1n1-LICENSE.OFL-1.1' 'm1n1-LICENSE.tinf')
-sha256sums=('6ace30fa8c07cffbd6ea3af654e1697e77425cae74d6ee91903f2f28238b6a02'
+sha256sums=('9aabb812757a6eac663ee9695bf14377f99e7c8ca172a7ced50eb05797ff0833'
             'e82f9ced0dcff9fc9639fef0baf8da2dd5f168407f161503a757fd52ebcd5559'
             'bf06541caba3709e81b261c60563886e95fff902d811b74f2b49c03e70ee1685'
             'c13d7bf3b856c224acc02a02af0d667d7db744fd27ef1363ebef55b10c737a36'

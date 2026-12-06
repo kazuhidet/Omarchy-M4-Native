@@ -2272,6 +2272,195 @@ class ComposeTests(unittest.TestCase):
                 self.assertFalse((machine.root / MODULE.PACMAN_LOCK).exists())
 
 
+def newc(entries):
+    """A newc archive of (name, data) regular files, with its trailer."""
+    out = b''
+    for index, (name, data) in enumerate(list(entries) + [('TRAILER!!!', b'')]):
+        encoded = name.encode() + b'\0'
+        fields = (index + 1, 0o100644 if name != 'TRAILER!!!' else 0, 0, 0, 1, 0, len(data), 0, 0, 0, 0,
+                  len(encoded), 0)
+        out += b'070701' + b''.join(b'%08X' % field for field in fields) + encoded
+        out += bytes(-len(out) % 4)
+        out += data + bytes(-len(data) % 4)
+    return out
+
+
+def early_root(init):
+    """A portable early-root gzip whose /init is init."""
+    return gzip.compress(newc([('init', init), ('lib/m4-ssd-root.sh', b'resolve_root() { :; }\n')]), mtime=0)
+
+
+E1 = early_root(b'#!/bin/sh\ninsmod /lib/modules/nvme-apple.ko\n')
+E2 = early_root(b'#!/bin/sh\ninsmod /lib/modules/nvme-apple.ko flush_interval=0\n')
+E3 = early_root(b'#!/bin/sh\nunknown\n')
+OWNER_FIRMWARE = newc([('lib/firmware/brcm/owner.bin', b'owner radio firmware'), ('lib/firmware/apple/x.dat', b'x' * 37)])
+
+
+def owner_initramfs(early, firmware=OWNER_FIRMWARE, pad=True):
+    payload = early + (bytes(-len(early) % 4) if pad else b'') + firmware
+    return b'm1n1_initramfs' + struct.pack('<I', len(payload)) + payload
+
+
+class EarlyRootTests(unittest.TestCase):
+    """The early-root gzip moves only between known archives; the firmware CPIO stays.
+
+    While omarchy-m4-boot stages no early-root archive the initramfs is kept
+    whole, as every test above checks. With one staged, the installed archive
+    must be a known hash with a newc firmware CPIO on a four-byte boundary and
+    nothing after it, or nothing is written.
+    """
+
+    def machine(self, installed=E1, packaged=E2, firmware=OWNER_FIRMWARE, pad=True, initramfs=None):
+        for patcher in (mock.patch.dict(MODULE.KNOWN_EARLY_ROOTS, {sha(E1): 'old', sha(E2): 'new'}, clear=True),
+                        mock.patch.object(MODULE, 'EARLY_ROOT_TRANSITIONS',
+                                          {(sha(E1), sha(E2)), (sha(E2), sha(E1))})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        if initramfs is None:
+            initramfs = owner_initramfs(installed, firmware, pad)
+        machine = Machine(self, boot_bytes=boot(initramfs=initramfs), package_dtb=D1)
+        if packaged is not None:
+            machine.put(MODULE.EARLY_ROOT, packaged)
+        return machine
+
+    def test_real_table_names_alpha1_and_178(self):
+        self.assertEqual(list(MODULE.KNOWN_EARLY_ROOTS), [
+            '0b4e8f8ac58ec7afda6de5810b1f96599f582297e246cbe7ac4dfdfad8e0af28',
+            '4b46ee268a36cdadf5af64b244c2031b2c3d3e94f648c2c8ed7ca75d0a11400b'])
+        old, new = MODULE.KNOWN_EARLY_ROOTS
+        self.assertEqual(MODULE.EARLY_ROOT_TRANSITIONS, {(old, new), (new, old)})
+
+    def test_swaps_only_the_early_root(self):
+        machine = self.machine()
+        before = machine.boot
+        code, out, err = machine.run('--apply')
+        self.assertEqual((code, err), (0, ''))
+        receipt = json.loads(out)
+        self.assertEqual(receipt['changes'], ['early_root'])
+        self.assertEqual((receipt['early_root_sha256'], receipt['early_root_release']), (sha(E2), 'new'))
+        self.assertEqual(machine.boot, boot(initramfs=owner_initramfs(E2)))
+        self.assertEqual(machine.previous, before)
+        early, firmware = MODULE.split_initramfs(MODULE.parse(machine.boot)['initramfs'])
+        self.assertEqual((early, firmware), (E2, OWNER_FIRMWARE))
+
+    def test_firmware_stays_on_a_four_byte_boundary(self):
+        variants, seed = {}, 0
+        while len(variants) < 4:
+            candidate = early_root(b'#!/bin/sh\nflush_interval=0 ' + b'x' * seed + b'\n')
+            variants.setdefault(len(candidate) % 4, candidate)
+            seed += 1
+        for remainder, packaged in sorted(variants.items()):
+            with self.subTest(remainder=remainder):
+                machine = self.machine()
+                tables = (mock.patch.dict(MODULE.KNOWN_EARLY_ROOTS, {sha(E1): 'old', sha(packaged): 'new'},
+                                          clear=True),
+                          mock.patch.object(MODULE, 'EARLY_ROOT_TRANSITIONS', {(sha(E1), sha(packaged))}))
+                with tables[0], tables[1]:
+                    machine.put(MODULE.EARLY_ROOT, packaged)
+                    self.assertEqual(machine.run('--apply')[0], 0)
+                segment = MODULE.parse(machine.boot)['initramfs']
+                payload = segment[18:]
+                start = (len(packaged) + 3) & ~3
+                self.assertEqual(payload[:len(packaged)], packaged)
+                self.assertEqual(payload[len(packaged):start], bytes(start - len(packaged)))
+                self.assertEqual(payload[start:], OWNER_FIRMWARE)
+                self.assertEqual(struct.unpack('<I', segment[14:18])[0], len(payload))
+
+    def test_rollback_restores_byte_for_byte(self):
+        machine = self.machine()
+        original = machine.boot
+        self.assertEqual(machine.run('--apply')[0], 0)
+        swapped = machine.boot
+        code, out, err = machine.run('--rollback', '--apply')
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertEqual(machine.boot, original)
+        self.assertEqual(machine.previous, swapped)
+        self.assertTrue((machine.root / BOOT_HOLD).exists())
+
+    def test_already_current_and_newer_installed_are_kept(self):
+        for installed, packaged in ((E2, E2), (E2, E1), (E1, E1)):
+            with self.subTest(installed=sha(installed)[:8], packaged=sha(packaged)[:8]):
+                machine = self.machine(installed=installed, packaged=packaged)
+                before = machine.boot
+                code, out, _ = machine.run('--apply')
+                self.assertEqual(code, 0)
+                self.assertEqual(json.loads(out)['status'], 'current')
+                self.assertEqual(json.loads(out)['early_root_sha256'], sha(installed))
+                self.assertEqual((machine.boot, machine.previous), (before, None))
+
+    def test_no_staged_archive_keeps_the_initramfs(self):
+        machine = self.machine(packaged=None, initramfs=owner_initramfs(E3))
+        code, out, _ = machine.run('--apply')
+        self.assertEqual(code, 0)
+        self.assertNotIn('early_root_sha256', json.loads(out))
+
+    def assert_refused(self, machine, message):
+        before = machine.boot
+        code, _, err = machine.run('--apply')
+        self.assertEqual(code, 1)
+        self.assertIn(message, err)
+        self.assertIn('boot.bin was not changed.', err)
+        self.assertEqual((machine.boot, machine.previous), (before, None))
+
+    def test_unknown_installed_archive_is_refused(self):
+        self.assert_refused(self.machine(installed=E3), 'unrecognized early-root archive')
+
+    def test_unknown_packaged_archive_is_refused(self):
+        self.assert_refused(self.machine(packaged=E3), 'not a known archive')
+        self.assert_refused(self.machine(packaged=E2 + b'x'), 'not a known archive')
+
+    def test_misaligned_firmware_is_refused(self):
+        self.assertNotEqual(len(E1) % 4, 0, 'the fixture must need padding')
+        self.assert_refused(self.machine(pad=False), 'four-byte boundary')
+
+    def test_appended_archive_is_refused(self):
+        overlay = newc([('init', b'#!/bin/sh\ntest\n')])
+        tail = bytes(-len(OWNER_FIRMWARE) % 4) + overlay
+        self.assert_refused(self.machine(firmware=OWNER_FIRMWARE + tail), 'four-byte boundary')
+
+    def test_not_a_newc_firmware_is_refused(self):
+        self.assert_refused(self.machine(firmware=b'070701 owner firmware'), 'four-byte boundary')
+        self.assert_refused(self.machine(initramfs=INITRAMFS), 'four-byte boundary')
+
+    def test_devicetree_and_early_root_together(self):
+        machine = self.machine()
+        machine.put(MODULE.DTB, D2)
+        code, out, _ = machine.run('--apply')
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['changes'], ['dtb', 'early_root'])
+        self.assertEqual(machine.boot, boot(dtb=D2, initramfs=owner_initramfs(E2)))
+
+    def test_owner_check(self):
+        self.machine(packaged=None)
+        same = MODULE.same_initramfs_owner
+        self.assertTrue(same(owner_initramfs(E1), owner_initramfs(E2)))
+        self.assertTrue(same(owner_initramfs(E3), owner_initramfs(E3)))
+        other = newc([('lib/firmware/brcm/owner.bin', b'another owner')])
+        self.assertFalse(same(owner_initramfs(E1), owner_initramfs(E2, other)))
+        self.assertFalse(same(owner_initramfs(E1), owner_initramfs(E3)))
+        self.assertFalse(same(owner_initramfs(E2), owner_initramfs(E1, pad=False)))
+        with mock.patch.object(MODULE, 'EARLY_ROOT_TRANSITIONS', set()):
+            self.assertFalse(same(owner_initramfs(E1), owner_initramfs(E2)))
+
+    def test_rollback_refuses_another_owners_firmware(self):
+        machine = self.machine()
+        self.assertEqual(machine.run('--apply')[0], 0)
+        other = newc([('lib/firmware/brcm/owner.bin', b'another owner')])
+        machine.put(MODULE.BOOT + MODULE.PREVIOUS, boot(initramfs=owner_initramfs(E1, other)))
+        before = machine.boot
+        code, _, err = machine.run('--rollback', '--apply')
+        self.assertEqual(code, 1)
+        self.assertIn('not made from this boot.bin', err)
+        self.assertEqual(machine.boot, before)
+
+    def test_newc_parser(self):
+        self.assertEqual(MODULE.newc_end(OWNER_FIRMWARE), len(OWNER_FIRMWARE))
+        self.assertEqual(MODULE.newc_end(OWNER_FIRMWARE + bytes(512)), len(OWNER_FIRMWARE))
+        for bad in (b'', OWNER_FIRMWARE[:-1].rstrip(b'\0')[:-4], b'070707' + OWNER_FIRMWARE[6:],
+                    OWNER_FIRMWARE + b'\1', OWNER_FIRMWARE[:54] + b'zzzzzzzz' + OWNER_FIRMWARE[62:]):
+            self.assertIsNone(MODULE.newc_end(bad))
+
+
 def video_with_pin(raw, pin):
     """Parsed manifest with only ``boot_kernel_sha256`` replaced."""
     document = json.loads(raw)
