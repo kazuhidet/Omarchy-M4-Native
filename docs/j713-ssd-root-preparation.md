@@ -98,8 +98,14 @@ are intended to be sourced there, not invoked against a running installation.
 It loads the Apple NVMe module with `flush_interval=0` to preserve the ordered
 synchronous flush path and mitigate coprocessor crashes observed under sustained
 writes ([issue #167](https://github.com/kazuhidet/Omarchy-M4-Native/issues/167)).
-Hardware behavior on J713 remains unverified. It then waits for the selected
-partitions and calls [`m4-ssd-root.sh`](../tools/m4-ssd-root.sh).
+On one J713 with the alpha.1 install, a test build of this init booted twice,
+worked normally, and passed a sustained-write check (an 8 GiB tree copied three
+times, every file identical, no storage error)
+([issue #204](https://github.com/kazuhidet/Omarchy-M4-Native/issues/204)).
+Installed machines keep their earlier init until
+[issue #202](https://github.com/kazuhidet/Omarchy-M4-Native/issues/202) is
+resolved. It then waits for the selected partitions and calls
+[`m4-ssd-root.sh`](../tools/m4-ssd-root.sh).
 
 The helpers require canonical UUID properties with an exact 37-byte device-tree
 encoding, including the terminating NUL. They do not source `/etc/m4-root.conf`.
