@@ -182,6 +182,29 @@ The ARM runtime check extracted the actual generated archive and ran `blkid`,
 Removing `libblkid.so.1` made the builder reject the incomplete input. This
 checks library closure and shell syntax, not a native kernel boot.
 
+## Rebuild the known early-root archives
+
+`m4-boot-compose` moves an installed early-root archive only between the
+hashes it knows ([Early-root transitions](package-channel.md#early-root-transitions)).
+Both rebuild with the builder above, from the same binary inputs:
+
+1. Take `boot/initramfs.cpio.gz` from the `v0.1.0-alpha.1` OS image
+   (`0b4e8f8a…`, 2385845 bytes). Extract BusyBox, `nvme-apple.ko`, and
+   `blkid`, `e2fsck` and `resize2fs` with their libraries into a candidate
+   root with `lib -> usr/lib`.
+2. Build `gen_init_cpio` from the 7.1.9 kernel tree's `usr/gen_init_cpio.c`.
+   Pass it by absolute path: a bare `./gen_init_cpio` fails.
+3. Run `tools/build-m4-initramfs.py` with those inputs:
+   - at `v0.1.0-alpha.1`, or with `tools/m4-ssd-init` from that tag: the output
+     is alpha.1's archive, byte for byte;
+   - with `tools/m4-ssd-init` from #178 (`a61ef12a`): `4b46ee26…`, 2385845
+     bytes. Only `/init` differs (1223 bytes `3f30019b…`, now 1240 bytes
+     `cab3390b…`).
+
+Both hashes were reproduced on aarch64 (Python 3.14.10, zlib 1.4) and x86_64
+(Python 3.14.8, zlib 1.3.2). The binary inputs come from the alpha.1 archive.
+They were not rebuilt from source.
+
 ## ARM offline owner provisioning
 
 [offline-node-arm64.patch](../patches/omarchy/offline-node-arm64.patch) applies to
