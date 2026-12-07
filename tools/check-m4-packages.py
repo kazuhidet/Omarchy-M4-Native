@@ -366,6 +366,12 @@ def check_package(channel, package, info, files, root, joins=None):
                 'Notch tool pins a different stage2 than the channel')
         require(dict(policy['BACKLIGHT_LOADERS'].values()) == channel['backlight_loaders'],
                 'Composer pins different display handoff loaders than the channel')
+        # The early-root /init: the composer rebuilds the owner's archive with it, so it
+        # must be the repository's and name the newest known archive. No archive is shipped.
+        init = (ROOT / 'tools/m4-ssd-init').read_bytes()
+        require(files.get(policy['EARLY_ROOT_INIT']) == (0o644, sha(init)), 'Packaged early-root /init differs')
+        require(policy['EARLY_ROOT_INITS'].get(sha(init)) == list(policy['KNOWN_EARLY_ROOTS'])[-1],
+                'Composer does not map the packaged early-root /init to its newest known archive')
     elif name == 'omarchy-m4-speaker':
         for path, digest in channel['speaker_module'].items():
             require(files.get(path, (0, ''))[1] == digest, 'Staged speaker module differs from the pin: ' + path)

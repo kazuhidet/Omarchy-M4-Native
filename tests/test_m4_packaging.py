@@ -471,7 +471,19 @@ class PolicyTests(unittest.TestCase):
                 'usr/lib/omarchy-m4/j713.dtb': (0o644, CHANNEL['devicetree']['sha256']),
                 'usr/bin/omarchy-m4-update': (0o755, file_sha('tools/omarchy-m4-update')),
                 'usr/lib/omarchy-m4/m4-channel-setup.py': (0o644, file_sha('tools/m4-channel-setup.py')),
+                'usr/lib/omarchy-m4/early-root/init': (0o644, file_sha('tools/m4-ssd-init')),
                 pin['path']: (0o644, pin['image_sha256'])}
+
+    def test_boot_package_must_stage_the_known_early_root_init(self):
+        good = self.boot_files()
+        good[CHECK.REALTIME] = (0o644, file_sha('packaging/omarchy-m4/omarchy-m4-boot/speakersafetyd-j713-realtime.conf'))
+        CHECK.check_package(CHANNEL, *self.boot_package(good))
+        path = 'usr/lib/omarchy-m4/early-root/init'
+        for files in ({k: v for k, v in good.items() if k != path}, {**good, path: (0o644, '0' * 64)},
+                      {**good, path: (0o755, file_sha('tools/m4-ssd-init'))}):
+            with self.subTest(init=files.get(path)):
+                with self.assertRaisesRegex(ValueError, 'Packaged early-root /init differs'):
+                    CHECK.check_package(CHANNEL, *self.boot_package(files))
 
     def test_boot_package_requires_both_pinned_handoff_variants(self):
         realtime = (PACKAGING / 'omarchy-m4-boot/speakersafetyd-j713-realtime.conf').read_bytes()

@@ -503,30 +503,45 @@ arguments or a changed notch preference.
 The `m1n1_initramfs` payload is two archives: the portable early-root gzip
 built by `tools/build-m4-initramfs.py` (no firmware, no per-machine data),
 zero padding to a four-byte boundary, then the owner's uncompressed newc
-firmware archive. Only the first can change through the channel.
+firmware archive. Only the first can change through the channel, and only its
+`/init`.
 
-- **While `omarchy-m4-boot` stages no early-root archive**
-  (`/usr/lib/omarchy-m4/early-root/initramfs.cpio.gz`), the whole payload is
-  kept byte for byte, as before.
-- **With one staged,** its hash must be in `KNOWN_EARLY_ROOTS`. The installed
-  payload must split into a known early-root gzip, zero padding to four bytes,
-  and one newc archive that ends with its trailer and has only zero bytes
-  after it. Otherwise nothing is written. That includes a payload with
-  another archive appended after the firmware, as a test build leaves it.
-- **The move:** the installed gzip is replaced only for an exact
-  `EARLY_ROOT_TRANSITIONS` pair. The firmware archive is copied byte for
-  byte, re-padded to four bytes, and the payload length is recomputed. A
-  later installed archive than the packaged one is kept.
+- **No early-root archive is shipped.** `omarchy-m4-boot` stages only
+  `tools/m4-ssd-init` as `/usr/lib/omarchy-m4/early-root/init`. The other
+  files of the archive (BusyBox, `nvme-apple.ko`, the e2fsprogs tools and
+  their libraries) are the ones already in the owner's `boot.bin`.
+- **While no `/init` is staged,** the whole payload is kept byte for byte.
+- **With one staged,** its hash must be in `EARLY_ROOT_INITS`, which names
+  the archive it belongs to. The installed payload must split into a known
+  early-root gzip, zero padding to four bytes, and one newc archive that ends
+  with its trailer and has only zero bytes after it. Otherwise nothing is
+  written. That includes a payload with another archive appended after the
+  firmware, as a test build leaves it.
+- **Archives are known by their uncompressed CPIO** (`KNOWN_EARLY_ROOTS`), so
+  an archive compressed by another zlib is still recognized.
+- **The move,** only for an exact `EARLY_ROOT_TRANSITIONS` pair:
+  - the installed CPIO's one `/init` entry gets the packaged data, its size
+    field and padding; every other header and file stays byte for byte, and
+    the archive is padded to 512 bytes as `gen_init_cpio` writes it;
+  - the result must be the CPIO the packaged `/init` names, or nothing is
+    written;
+  - it is compressed as the builder does (no name, mtime 0, level 9). From
+    alpha.1's archive this gives `4b46ee26…` byte for byte, and the reverse
+    gives `0b4e8f8a…`;
+  - the firmware archive is copied byte for byte, re-padded to four bytes,
+    and the payload length is recomputed.
+
+  A later installed archive than the packaged `/init` names is kept.
 - **Rollback and journals:** `boot.bin.previous`, `--rollback` and the
   journal accept two boot objects whose firmware archive and boot arguments
-  are identical and whose early-root archives are equal or a listed pair.
+  are identical and whose early-root CPIOs are equal or a listed pair.
 
-| Early-root archive | SHA-256 | `/init` |
-| --- | --- | --- |
-| `v0.1.0-alpha.1` | `0b4e8f8ac58ec7afda6de5810b1f96599f582297e246cbe7ac4dfdfad8e0af28` | `insmod … nvme-apple.ko` |
-| `flush-interval-0` | `4b46ee268a36cdadf5af64b244c2031b2c3d3e94f648c2c8ed7ca75d0a11400b` | `insmod … nvme-apple.ko flush_interval=0` (#178) |
+| Early-root archive | CPIO SHA-256 | gzip SHA-256 (as built) | `/init` |
+| --- | --- | --- | --- |
+| `v0.1.0-alpha.1` | `fc173dd4546456ae5986292a3d9ce2bd8d20788d4d8eec4b54861fa47882dc37` | `0b4e8f8ac58ec7afda6de5810b1f96599f582297e246cbe7ac4dfdfad8e0af28` | `3f30019b…`: `insmod … nvme-apple.ko` |
+| `flush-interval-0` | `bc94f7f58bb6a6c1d475f54d69b09d499668a6fdb8986ff0f12db8e7dbd2a0c6` | `4b46ee268a36cdadf5af64b244c2031b2c3d3e94f648c2c8ed7ca75d0a11400b` | `cab3390b…`: `insmod … nvme-apple.ko flush_interval=0` (#178) |
 
-How the second archive is rebuilt: see
+Both archives also rebuild from their inputs with
 [the early-root builder](j713-ssd-root-preparation.md#rebuild-the-known-early-root-archives).
 
 ### Boot rollback and interrupted transitions
@@ -623,10 +638,12 @@ repository is searched before `[core]`.
   manifests name it. Until then the composer refuses it on every machine.
   Publishing a new module release removes the old module directory on upgrade,
   so CI only accepts the release pinned in `channel.json`.
-- **Early root:** add the new archive's hash to `KNOWN_EARLY_ROOTS` and the
-  pair to `EARLY_ROOT_TRANSITIONS` in `tools/m4-boot-compose.py`, record how
-  it is rebuilt, stage it in the boot package and bump `pkgrel`. Ship J713
-  evidence for its `/init` with the PR.
+- **Early root (`/init` only):** add the new CPIO's hash to
+  `KNOWN_EARLY_ROOTS`, its `/init` hash to `EARLY_ROOT_INITS` and the pair to
+  `EARLY_ROOT_TRANSITIONS` in `tools/m4-boot-compose.py`, record how it is
+  rebuilt, and bump `pkgrel`; the boot package stages `tools/m4-ssd-init`.
+  Ship J713 evidence for the `/init` with the PR. A change to any other file
+  of the early root cannot be shipped this way.
 - **Composer or packaging only:** bump `pkgrel`.
 
 A published package file is never replaced. CI fails a change that alters a
