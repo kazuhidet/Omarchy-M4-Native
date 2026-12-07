@@ -144,6 +144,7 @@ class HardeningPackageTests(unittest.TestCase):
             'usr/lib/omarchy-m4/j713.dtb': (0o644, self.channel['devicetree']['sha256']),
             'usr/bin/omarchy-m4-update': (0o755, sha(update)),
             'usr/lib/omarchy-m4/m4-channel-setup.py': (0o644, sha(setup)),
+            'usr/lib/omarchy-m4/early-root/init': (0o644, sha(staged('omarchy-m4-boot', 'm4-ssd-init'))),
             CHECK.REALTIME: (0o644, sha(realtime)),
             pin['path']: (0o644, pin['image_sha256']),
         })

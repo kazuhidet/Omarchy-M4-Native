@@ -185,7 +185,8 @@ checks library closure and shell syntax, not a native kernel boot.
 ## Rebuild the known early-root archives
 
 `m4-boot-compose` moves an installed early-root archive only between the
-hashes it knows ([Early-root transitions](package-channel.md#early-root-transitions)).
+archives it knows, by replacing its `/init`
+([Early-root transitions](package-channel.md#early-root-transitions)).
 Both rebuild with the builder above, from the same binary inputs:
 
 1. Take `boot/initramfs.cpio.gz` from the `v0.1.0-alpha.1` OS image
@@ -204,6 +205,11 @@ Both rebuild with the builder above, from the same binary inputs:
 Both hashes were reproduced on aarch64 (Python 3.14.10, zlib 1.4) and x86_64
 (Python 3.14.8, zlib 1.3.2). The binary inputs come from the alpha.1 archive.
 They were not rebuilt from source.
+
+The composer's own path gives the same bytes without the builder: replacing
+`/init` in alpha.1's CPIO with #178's and compressing it as the builder does
+gives `4b46ee26…`, and the reverse gives `0b4e8f8a…` (aarch64, Python 3.14.10,
+zlib 1.4).
 
 ## ARM offline owner provisioning
 

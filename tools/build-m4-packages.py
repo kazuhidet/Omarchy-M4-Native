@@ -27,6 +27,8 @@ STAGED = {
                         'omarchy-m4-update': 'tools/omarchy-m4-update',
                         'm4-lid-lock.py': 'tools/m4-lid-lock.py',
                         'm4-notch.py': 'tools/m4-notch.py',
+                        # The early-root /init the composer rebuilds the owner's archive with.
+                        'm4-ssd-init': 'tools/m4-ssd-init',
                         # Notices for the notch stage 2, an m1n1 build (display/j713).
                         'm1n1-LICENSE': 'display/j713/m1n1-base/LICENSE',
                         'm1n1-README.md': 'display/j713/m1n1-base/README.md',
