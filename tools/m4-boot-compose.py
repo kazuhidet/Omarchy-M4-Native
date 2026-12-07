@@ -711,9 +711,11 @@ def plan_early_root(root, initramfs):
     """The initramfs for the packaged early-root /init, or None when none is staged.
 
     The installed early root must be a known archive with a firmware CPIO on a
-    four-byte boundary; otherwise nothing is written. Its /init is replaced by
-    the packaged one, and the CPIO must then be the archive that /init names.
-    A later installed archive than the package is kept, like a later devicetree.
+    four-byte boundary. Otherwise the initramfs is kept whole, as before any
+    /init was staged, and the receipt says why; the kernel and devicetree still
+    move. A known archive's /init is replaced by the packaged one, and the CPIO
+    must then be the archive that /init names, or nothing is written. A later
+    installed archive than the package is kept, like a later devicetree.
     """
     path = root / EARLY_ROOT_INIT
     if not (path.exists() or path.is_symlink()):
@@ -721,14 +723,19 @@ def plan_early_root(root, initramfs):
     init = read_regular(path, 'Packaged early-root /init')
     require(sha(init) in EARLY_ROOT_INITS, 'Packaged early-root /init is not a known one ' + sha(init))
     new = EARLY_ROOT_INITS[sha(init)]
+    def kept(reason):
+        return {'now': None, 'new': None, 'initramfs': initramfs, 'kept': reason}
     split = split_initramfs(initramfs)
-    require(split is not None, 'boot.bin carries an initramfs that is not one early-root archive '
-            'followed by one firmware archive on a four-byte boundary')
+    if split is None:
+        return kept('the initramfs is not one early-root archive followed by one firmware archive '
+                    'on a four-byte boundary')
     early, firmware = split
     cpio = early_root_cpio(early)
-    require(cpio is not None, 'boot.bin carries an early-root archive that does not decompress')
+    if cpio is None:
+        return kept('the early-root archive does not decompress')
     now = sha(cpio)
-    require(now in KNOWN_EARLY_ROOTS, 'boot.bin carries an unrecognized early-root archive ' + now)
+    if now not in KNOWN_EARLY_ROOTS:
+        return kept('unrecognized early-root archive ' + now)
     lineage = list(KNOWN_EARLY_ROOTS)
     if lineage.index(now) >= lineage.index(new):
         return {'now': now, 'new': now, 'initramfs': initramfs}
@@ -794,7 +801,9 @@ def plan(root):
     receipt = {'boot': str(boot_path), 'boot_sha256': sha(current), 'kernel_sha256': new['kernel'],
                'kernel_release': KNOWN_KERNELS[new['kernel']], 'devicetree_sha256': new['dtb'],
                'devicetree_release': KNOWN_DTBS[new['dtb']], 'applied': False}
-    if early is not None:
+    if early is not None and 'kept' in early:
+        receipt['early_root'] = 'kept whole: ' + early['kept']
+    elif early is not None:
         receipt.update(early_root_sha256=new['early_root'], early_root_release=KNOWN_EARLY_ROOTS[new['early_root']])
     if desired == current:
         receipt['status'] = 'current'

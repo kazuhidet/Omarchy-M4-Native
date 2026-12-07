@@ -512,11 +512,16 @@ firmware archive. Only the first can change through the channel, and only its
   their libraries) are the ones already in the owner's `boot.bin`.
 - **While no `/init` is staged,** the whole payload is kept byte for byte.
 - **With one staged,** its hash must be in `EARLY_ROOT_INITS`, which names
-  the archive it belongs to. The installed payload must split into a known
-  early-root gzip, zero padding to four bytes, and one newc archive that ends
-  with its trailer and has only zero bytes after it. Otherwise nothing is
-  written. That includes a payload with another archive appended after the
-  firmware, as a test build leaves it.
+  the archive it belongs to; an unknown packaged `/init` is refused. The
+  installed payload must split into a known early-root gzip, zero padding to
+  four bytes, and one newc archive that ends with its trailer and has only
+  zero bytes after it.
+- **Any other payload is kept whole,** as before any `/init` was staged. That
+  includes an early root changed by hand and a payload with another archive
+  appended after the firmware, as a test build leaves it. The kernel and
+  devicetree still move, and the receipt's `early_root` says
+  `kept whole: …` with the reason, so that machine visibly stays without the
+  new `/init`.
 - **Archives are known by their uncompressed CPIO** (`KNOWN_EARLY_ROOTS`), so
   an archive compressed by another zlib is still recognized.
 - **The move,** only for an exact `EARLY_ROOT_TRANSITIONS` pair:

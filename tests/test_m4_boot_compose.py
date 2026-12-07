@@ -2326,9 +2326,11 @@ class EarlyRootTests(unittest.TestCase):
 
     omarchy-m4-boot ships no early-root archive, only the /init of the known
     one. While it stages none the initramfs is kept whole, as every test above
-    checks. With one staged, the installed archive must be known, with a newc
-    firmware CPIO on a four-byte boundary and nothing after it, and replacing
-    its /init must give the archive that /init names, or nothing is written.
+    checks. With one staged, an installed archive that is not known, with a
+    newc firmware CPIO on a four-byte boundary and nothing after it, is kept
+    whole while the kernel and devicetree still move. Replacing a known
+    archive's /init must give the archive that /init names, or nothing is
+    written.
     """
 
     def machine(self, installed=E1, init=INIT2, firmware=OWNER_FIRMWARE, pad=True, initramfs=None):
@@ -2448,8 +2450,22 @@ class EarlyRootTests(unittest.TestCase):
         self.assertIn('boot.bin was not changed.', err)
         self.assertEqual((machine.boot, machine.previous), (before, None))
 
-    def test_unknown_installed_archive_is_refused(self):
-        self.assert_refused(self.machine(installed=E3), 'unrecognized early-root archive')
+    def assert_kept_whole(self, machine, reason):
+        """The early root stays as installed; the devicetree still moves."""
+        initramfs = MODULE.parse(machine.boot)['initramfs']
+        machine.put(MODULE.DTB, D2)
+        code, out, err = machine.run('--apply')
+        self.assertEqual((code, err), (0, ''), out)
+        receipt = json.loads(out)
+        self.assertEqual(receipt['changes'], ['dtb'])
+        self.assertIn(reason, receipt['early_root'])
+        self.assertTrue(receipt['early_root'].startswith('kept whole: '))
+        self.assertNotIn('early_root_sha256', receipt)
+        result = MODULE.parse(machine.boot)
+        self.assertEqual((result['initramfs'], result['dtb']), (initramfs, D2))
+
+    def test_unknown_installed_archive_is_kept_whole(self):
+        self.assert_kept_whole(self.machine(installed=E3), 'unrecognized early-root archive ' + sha(early_cpio(INIT3)))
 
     def test_unknown_packaged_init_is_refused(self):
         self.assert_refused(self.machine(init=INIT3), 'not a known one')
@@ -2465,23 +2481,29 @@ class EarlyRootTests(unittest.TestCase):
         MODULE.EARLY_ROOT_TRANSITIONS.add((sha(other), sha(early_cpio(INIT2))))
         self.assert_refused(machine, 'does not rebuild to')
 
-    def test_undecompressable_archive_is_refused(self):
+    def test_undecompressable_archive_is_kept_whole(self):
         broken = E1[:20] + bytes(8) + E1[28:]
         self.assertIsNone(MODULE.early_root_cpio(broken))
-        self.assert_refused(self.machine(installed=broken), 'four-byte boundary')
+        self.assert_kept_whole(self.machine(installed=broken), 'four-byte boundary')
 
-    def test_misaligned_firmware_is_refused(self):
+    def test_misaligned_firmware_is_kept_whole(self):
         self.assertNotEqual(len(E2) % 4, 0, 'the fixture must need padding')
-        self.assert_refused(self.machine(installed=E2, init=INIT1, pad=False), 'four-byte boundary')
+        self.assert_kept_whole(self.machine(installed=E2, init=INIT1, pad=False), 'four-byte boundary')
 
-    def test_appended_archive_is_refused(self):
+    def test_appended_archive_is_kept_whole(self):
         overlay = newc([('init', b'#!/bin/sh\ntest\n')])
         tail = bytes(-len(OWNER_FIRMWARE) % 4) + overlay
-        self.assert_refused(self.machine(firmware=OWNER_FIRMWARE + tail), 'four-byte boundary')
+        self.assert_kept_whole(self.machine(firmware=OWNER_FIRMWARE + tail), 'four-byte boundary')
 
-    def test_not_a_newc_firmware_is_refused(self):
-        self.assert_refused(self.machine(firmware=b'070701 owner firmware'), 'four-byte boundary')
-        self.assert_refused(self.machine(initramfs=INITRAMFS), 'four-byte boundary')
+    def test_not_a_newc_firmware_is_kept_whole(self):
+        self.assert_kept_whole(self.machine(firmware=b'070701 owner firmware'), 'four-byte boundary')
+        self.assert_kept_whole(self.machine(initramfs=INITRAMFS), 'four-byte boundary')
+
+    def test_sandbox_style_initramfs_is_kept_whole(self):
+        # tools/ci/m4-channel-e2e.py's boot.bin: no real early root.
+        payload = b'\x1f\x8bsandbox base cpio' + b'070701 sandbox owner firmware'
+        fake = b'm1n1_initramfs' + struct.pack('<I', len(payload)) + payload
+        self.assert_kept_whole(self.machine(initramfs=fake), 'four-byte boundary')
 
     def test_devicetree_and_early_root_together(self):
         machine = self.machine()
