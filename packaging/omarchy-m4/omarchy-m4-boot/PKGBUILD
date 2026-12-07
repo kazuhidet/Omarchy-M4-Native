@@ -56,7 +56,7 @@ source=('m4-boot-compose.py' '90-omarchy-m4-boot.hook' 'm4-update-check.py'
         'm1n1-LICENSE.BSD-3.dwc3' 'm1n1-LICENSE.CC0' 'm1n1-LICENSE.GPL-2' 'm1n1-LICENSE.minlzma'
         'm1n1-LICENSE.OFL-1.1' 'm1n1-LICENSE.tinf')
 sha256sums=('851dee04c3ec771ba5abcd11aaf5c30a755fe07f9439a3fa3b3451b0eb7f3cb6'
-            'e82f9ced0dcff9fc9639fef0baf8da2dd5f168407f161503a757fd52ebcd5559'
+            '75045417aad5261578e8e8a820d936d1454f9d9fea334e65c90ee2c27043406c'
             'bf06541caba3709e81b261c60563886e95fff902d811b74f2b49c03e70ee1685'
             'c13d7bf3b856c224acc02a02af0d667d7db744fd27ef1363ebef55b10c737a36'
             '2e920a979cdf4d8d2075f9f3ab513c5e614eaa126f74b2c01ea5ccf0ab8a9544'
