@@ -19,6 +19,26 @@
 > The applicable [licenses](LICENSE.md) and
 > [third-party notices](THIRD_PARTY_NOTICES.md) remain in effect.
 
+# 🧭 Project direction: moving toward Omarchy M
+
+Omarchy-M4-Native started as a practical way to get Omarchy running on the M4 MacBook Air, especially the 15-inch J715, before broader upstream support was ready.
+
+The project initially focused on an older kernel line around 7.1.9, where I worked on things like audio, camera support, SSD stability, brightness control, CPU behavior, and other hardware-specific fixes. With help from testers, especially on the 13-inch J713, that line has gradually become much more stable.
+
+At the same time, I started a separate development track based on the newer Aurora-Silicon 7.3.0 kernel. That brought much better support for built-in MacBook hardware, including audio, the camera, and the microphone, and pushed the system much closer to being usable as a real daily driver.
+
+More recently, those Aurora-Silicon improvements have started making their way into Omarchy M itself. Because of that, I’m gradually shifting the project’s focus away from maintaining a completely separate path and toward contributing improvements upstream to Omarchy M.
+
+The official Omarchy M installer can already be made to work on the 15-inch MacBook Air (J715), although some manual fixes are still needed during installation, such as getting the built-in keyboard and trackpad working properly.
+
+Once the official Omarchy M installer can reliably install Omarchy on both the 13-inch and 15-inch M4 MacBook Air (J713/J715), I plan to consider Omarchy-M4-Native complete and close the project.
+
+Unfortunately, a seamless migration from Omarchy-M4-Native to Omarchy M will probably not be practical, so users will likely need to do a fresh install when moving over.
+
+Even so, I think that will be the right direction in the long run: a newer kernel, more upstream development, more contributors, and less need to maintain a separate M4-specific fork.
+
+Until then, Omarchy-M4-Native will continue to serve as a bridge while M4 MacBook Air support matures upstream.
+
 # 📣 Start here: new install, or updating the alpha
 
 > [!IMPORTANT]
