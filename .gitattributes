@@ -1,11 +1,18 @@
 # Unified patch context has a marker before the original indentation.
 patches-kernel/j713-input/dockchannel-start-retry.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j713-audio/mca-bclk-width.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/retained-hardening/dockchannel-packet-bounds.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches-kernel/brcmfmac-bcm4388-rev6-c2-v116.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches/installer/root-identity.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches/installer/linux-partition-guid.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches/omarchy/offline-node-arm64.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches-m1n1/dockchannel-tx-bound.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches-m1n1/stage1-ans-no-reset.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j715-input/dockchannel-hid-accept-j715.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+packaging/j715-test/installer-j715.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+packaging/j715-test/installer-j715-tests.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+packaging/j715-test/g16-j715.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+packaging/j715-test/m4-session-placement-j715.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 
 # Exact imported source is hash-pinned by audio/j713/imported-source.sha256.
 # Preserve its formatting: Cargo fingerprints change even for whitespace.
@@ -16,3 +23,12 @@ audio/j713/speakersafetyd/vendor/alsa/README.md whitespace=-blank-at-eol,-blank-
 patches-m1n1/j773s/0002-dapf-gate-DAPF-init-per-SoC-on-the-M4-generation.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches-m1n1/j773s/0003-kboot-guard-stage-2-log-buffer-at-top-of-RAM.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 patches-m1n1/j773s/0004-cpu-M4-park-secondaries-in-WFE-WFI-loses-architectur.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+
+# Unified context markers in the hash-pinned upstream ISP snapshot patch.
+patches-kernel/j715-camera/0001-isp-h17-prerequisites.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j715-camera/0002-isp-t8132-upstream.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j715-camera/0003-j715-block-unverified-capture.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j715-camera/0004-isp-copy-payload-within-message-object.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j715-camera/0005-dart-static-stream-remaps.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-kernel/j715-camera/0006-j715-capture-opt-in.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+patches-m1n1/j715-isp-handoff/0001-stage2-isp-handoff.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

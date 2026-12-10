@@ -29,6 +29,8 @@ CHANNEL = ROOT / 'packaging/omarchy-m4/channel.json'
 REALTIME = 'usr/lib/systemd/system/speakersafetyd-j713.service.d/50-realtime.conf'
 NOTCH_UNIT = 'usr/lib/systemd/user/omarchy-m4-notch.service'
 SPEAKER_DROP_IN = 'usr/lib/systemd/system/m4-j713-audio-register.service.d/20-m4-speaker-module.conf'
+MCA_DROP_IN = 'usr/lib/systemd/system/m4-j713-audio-register.service.d/25-m4-mca-module.conf'
+SPEAKER_DEP = 'omarchy-m4-speaker>=1-5'
 GPU_DROP_IN = 'usr/lib/systemd/system/m4-gpu.service.d/20-m4-gpu-module.conf'
 HEADPHONES_DROP_IN = 'usr/lib/systemd/system/m4-j713-audio-register.service.d/30-m4-headphones.conf'
 CPU_IDLE_UNIT = 'usr/lib/systemd/system/m4-cpu-idle.service'
@@ -60,9 +62,10 @@ def source_joins(path=None):
     target = path or SOURCE_JOINS
     require(target.is_file() and not target.is_symlink(), 'Missing channel source joins: ' + str(target))
     joins = json.loads(target.read_bytes())
-    require(joins.get('schema') == 1 and isinstance(joins.get('binaries'), dict),
+    require(joins.get('schema') == 1 and isinstance(joins.get('binaries'), dict) and
+            isinstance(joins.get('kit_binaries', {}), dict),
             'Unknown channel source joins schema')
-    for name, entry in joins['binaries'].items():
+    for name, entry in (*joins['binaries'].items(), *joins.get('kit_binaries', {}).items()):
         require(re.fullmatch(r'[0-9a-f]{64}', entry.get('sha256', '')) and
                 entry.get('correspondence') in CORRESPONDENCE and entry.get('sources'),
                 'Incomplete channel source join: ' + name)
@@ -138,19 +141,32 @@ def check_channel_joins(name, joins):
         entry = joins['binaries'][filename]
         require(entry['sha256'] == digest,
                 f'Source join names a different build of {filename}')
-        require(entry['correspondence'] == 'rebuilt-identical',
-                f'Source correspondence for {filename} is not verified by an identical rebuild: {entry.get("correspondence")}')
-        for source in entry['sources']:
-            if 'tree' in source:
-                require((ROOT / source['tree']).exists(),
-                        f'Joined source tree missing for {filename}: {source["tree"]}')
-                if 'commit' in source:
-                    pinned = git_tree_id(ROOT, source['commit'], source['tree'])
-                    require(pinned is not None,
-                            f'Joined commit {source["commit"][:12]} does not exist or does not contain {source["tree"]} for {filename}')
-                    head_tree = git_tree_id(ROOT, 'HEAD', source['tree'])
-                    require(pinned == head_tree,
-                            f'Joined source tree {source["tree"]} differs from {source["commit"][:12]} for {filename}')
+        check_rebuilt_identical(filename, entry)
+
+
+def check_rebuilt_identical(filename, entry):
+    """A rebuilt-identical join whose source trees are those of HEAD."""
+    require(entry['correspondence'] == 'rebuilt-identical',
+            f'Source correspondence for {filename} is not verified by an identical rebuild: {entry.get("correspondence")}')
+    for source in entry['sources']:
+        if 'tree' in source:
+            require((ROOT / source['tree']).exists(),
+                    f'Joined source tree missing for {filename}: {source["tree"]}')
+            if 'commit' in source:
+                pinned = git_tree_id(ROOT, source['commit'], source['tree'])
+                require(pinned is not None,
+                        f'Joined commit {source["commit"][:12]} does not exist or does not contain {source["tree"]} for {filename}')
+                head_tree = git_tree_id(ROOT, 'HEAD', source['tree'])
+                require(pinned == head_tree,
+                        f'Joined source tree {source["tree"]} differs from {source["commit"][:12]} for {filename}')
+
+
+def check_kit_joins(joins):
+    """Binaries only a tester kit carries are not channel inputs, but are held to the same rebuild rule."""
+    for filename, entry in sorted(joins.get('kit_binaries', {}).items()):
+        require(filename not in joins['binaries'],
+                f'A binary is joined both as a channel input and a kit binary: {filename}')
+        check_rebuilt_identical(filename, entry)
 
 
 def check_stale_joins(channel, joins):
@@ -161,6 +177,47 @@ def check_stale_joins(channel, joins):
     stale = set(joins['binaries']) - all_downloaded
     require(not stale,
             'Source joins for binaries the channel no longer ships: ' + ', '.join(sorted(stale)))
+
+
+def check_signing_keys(channel):
+    """The channel's key lists: one signing key, trusted, and no key both trusted and revoked.
+
+    A rotation (docs/package-channel.md) moves through three states: normal
+    (trusted = [signing]), phase 1 (trusted = [old, new], still signed by old) and
+    phase 2 (trusted = [new], revoked = [old], signed by new).
+    """
+    signing, trusted, revoked = (channel['signing_fingerprint'], channel['trusted_fingerprints'],
+                                 channel['revoked_fingerprints'])
+    for fingerprint in [signing, *trusted, *revoked]:
+        require(isinstance(fingerprint, str) and len(fingerprint) == 40 and
+                all(c in '0123456789ABCDEF' for c in fingerprint),
+                'Not a full upper-case fingerprint: ' + repr(fingerprint))
+    require(len(set(trusted)) == len(trusted) and len(set(revoked)) == len(revoked), 'Duplicate fingerprint')
+    require(signing in trusted, 'The signing key is not trusted')
+    require(not set(trusted) & set(revoked), 'A key is both trusted and revoked')
+
+
+def keyring_fingerprints(path):
+    listing = subprocess.run(['gpg', '--show-keys', '--with-colons', str(path)],
+                             check=True, capture_output=True, text=True).stdout
+    return [line.split(':')[9] for line in listing.splitlines() if line.startswith('fpr:')]
+
+
+def check_keyring(channel, keyrings):
+    """The keyring package holds exactly the channel's trusted and revoked keys.
+
+    The revoked keys stay in omarchy-m4.gpg so that pacman-key --populate can
+    disable them, and so that publishing can verify what they signed.
+    """
+    check_signing_keys(channel)
+    trusted, revoked = channel['trusted_fingerprints'], channel['revoked_fingerprints']
+    held = keyring_fingerprints(keyrings / 'omarchy-m4.gpg')
+    require(channel['signing_fingerprint'] in held, 'Keyring does not hold the channel signing key')
+    require(sorted(held) == sorted(trusted + revoked), 'Keyring holds an unexpected set of keys')
+    require((keyrings / 'omarchy-m4-trusted').read_text() == ''.join(f + ':4:\n' for f in trusted),
+            'Keyring trusts an unexpected key')
+    require((keyrings / 'omarchy-m4-revoked').read_text() == ''.join(f + '\n' for f in revoked),
+            'Keyring revokes an unexpected key')
 
 
 def sha(data):
@@ -279,6 +336,23 @@ def check_package(channel, package, info, files, root, joins=None):
         require('omarchy-m4-cpu' in names, 'Boot package must require the CPU idle package')
         require('omarchy-m4-evdi' in names, 'Boot package must require the USB display package')
         require('omarchy-m4-backlight' in names, 'Boot package must require the native backlight package')
+        require(SPEAKER_DEP in info.get('depend', []),
+                'Boot package must require ' + SPEAKER_DEP)
+        boot_kernel = channel['boot_kernel']
+        image = files.get(boot_kernel['path'])
+        require(image and image[1] == boot_kernel['image_sha256'],
+                'Boot package does not carry the pinned boot kernel')
+        require((root / boot_kernel['path']).stat().st_size == boot_kernel['image_bytes'],
+                'Boot kernel image size differs from the pin')
+        require(boot_kernel['release'] == kernel['release'],
+                'Boot kernel release differs from the base kernel')
+        require(policy['KERNEL'] == boot_kernel['path'],
+                'Composer kernel path is not the retained-bounds image')
+        require(policy['KNOWN_KERNELS'].get(boot_kernel['image_sha256']) == boot_kernel['release'],
+                'Composer does not map the boot kernel release')
+        forward = (kernel['image_sha256'], boot_kernel['image_sha256'])
+        require(forward in policy['KERNEL_TRANSITIONS'] and (forward[1], forward[0]) in policy['KERNEL_TRANSITIONS'],
+                'Boot kernel transition pair is not exact')
         # Both notch preferences must carry the display handoff required by this DT.
         for path, digest in channel['backlight_loaders'].items():
             require(files.get(path) == (0o644, digest), 'Staged display handoff stage2 differs from the pin: ' + path)
@@ -292,6 +366,12 @@ def check_package(channel, package, info, files, root, joins=None):
                 'Notch tool pins a different stage2 than the channel')
         require(dict(policy['BACKLIGHT_LOADERS'].values()) == channel['backlight_loaders'],
                 'Composer pins different display handoff loaders than the channel')
+        # The early-root /init: the composer rebuilds the owner's archive with it, so it
+        # must be the repository's and name the newest known archive. No archive is shipped.
+        init = (ROOT / 'tools/m4-ssd-init').read_bytes()
+        require(files.get(policy['EARLY_ROOT_INIT']) == (0o644, sha(init)), 'Packaged early-root /init differs')
+        require(policy['EARLY_ROOT_INITS'].get(sha(init)) == list(policy['KNOWN_EARLY_ROOTS'])[-1],
+                'Composer does not map the packaged early-root /init to its newest known archive')
     elif name == 'omarchy-m4-speaker':
         for path, digest in channel['speaker_module'].items():
             require(files.get(path, (0, ''))[1] == digest, 'Staged speaker module differs from the pin: ' + path)
@@ -299,6 +379,17 @@ def check_package(channel, package, info, files, root, joins=None):
         require(files.get('usr/bin/m4-speaker-module') == (0o755, sha(tool)), 'Packaged speaker module tool differs')
         drop_in = (ROOT / 'packaging/omarchy-m4/omarchy-m4-speaker/20-m4-speaker-module.conf').read_bytes()
         require(files.get(SPEAKER_DROP_IN) == (0o644, sha(drop_in)), 'Speaker module drop-in differs')
+        mca_drop = (ROOT / 'packaging/omarchy-m4/omarchy-m4-speaker/25-m4-mca-module.conf').read_bytes()
+        require(files.get(MCA_DROP_IN) == (0o644, sha(mca_drop)), 'MCA module drop-in differs')
+        identity = channel['mca_identity']
+        helper = runpy.run_path(str(root / 'usr/bin/m4-speaker-module'))
+        staged = helper['MCA_STAGED']
+        require(files.get(staged, (0, ''))[1] == channel['mca_module'].get(staged),
+                'Staged MCA module differs from the pin: ' + staged)
+        require((root / staged).stat().st_size == identity['size'],
+                'Staged MCA module size differs from the pin')
+        require(helper['MCA_FIXED'] == identity and channel['mca_module'].get(staged) == identity['sha256'],
+                'MCA helper identity differs from the channel pin')
     elif name == 'omarchy-m4-gpu':
         for path, digest in channel['gpu_module'].items():
             require(files.get(path, (0, ''))[1] == digest, 'Staged GPU module differs from the pin: ' + path)
@@ -361,13 +452,7 @@ def check_package(channel, package, info, files, root, joins=None):
         require(sorted(info.get('depend', [])) == ['gst-plugins-base-libs>=1.28.7', 'gstreamer>=1.28.7', 'libpulse'],
                 'GStreamer sink package dependencies changed')
     elif name == 'omarchy-m4-keyring':
-        listing = subprocess.run(['gpg', '--show-keys', '--with-colons',
-                                  str(root / 'usr/share/pacman/keyrings/omarchy-m4.gpg')],
-                                 check=True, capture_output=True, text=True).stdout
-        fingerprints = [line.split(':')[9] for line in listing.splitlines() if line.startswith('fpr:')]
-        require(fingerprints[:1] == [channel['signing_fingerprint']], 'Keyring does not hold the channel signing key')
-        trusted = (root / 'usr/share/pacman/keyrings/omarchy-m4-trusted').read_text()
-        require(trusted == channel['signing_fingerprint'] + ':4:\n', 'Keyring trusts an unexpected key')
+        check_keyring(channel, root / 'usr/share/pacman/keyrings')
     return name
 
 
@@ -388,8 +473,10 @@ def published(channel, filename, scratch):
 
 def check(directory, compare_published=True):
     channel = json.loads(CHANNEL.read_text())
+    check_signing_keys(channel)
     joins = source_joins()
     check_stale_joins(channel, joins)
+    check_kit_joins(joins)
     packages = sorted(directory.glob('*.pkg.tar.zst'))
     require(sorted(p.name for p in directory.iterdir()) == [p.name for p in packages],
             'Only package archives may be in the build output')

@@ -16,7 +16,7 @@ PART_BYTES = 1_900_000_000
 MANIFEST = 'download-manifest.tsv'
 DOWNLOADER = 'download-j713.command'
 DOWNLOAD_SUMS = 'DOWNLOAD-SHA256SUMS'
-RELEASE_URL = 'https://github.com/Kb2uka/Omarchy-M4-Native/releases/download/'
+RELEASE_URL = 'https://github.com/kazuhidet/Omarchy-M4-Native/releases/download/'
 RELEASE_DEFAULTS = "release_base=''\nrelease_pin=''\nrelease_tag=''\n"
 SAFE_PATH = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\Z')
 SHA = re.compile(r'[0-9a-f]{64}\Z')
@@ -36,10 +36,11 @@ def safe_path(name):
 
 def release_matches(version, tag):
     """A kit's release tag: v<release_version>, v<release_version>-update.N for an installer update,
-    or v<release_version>-j773g-test.N for an M4 Mac mini tester kit (docs/j773g-test-kit.md)."""
+    v<release_version>-j773g-test.N for an M4 Mac mini tester kit (docs/j773g-test-kit.md), or
+    v<release_version>-j715-test.N for a 15-inch M4 Air tester kit (docs/j715-test-kit.md)."""
     return isinstance(version, str) and (
         tag[1:] == version or
-        re.fullmatch(re.escape(version) + r'-(?:update|j773g-test)\.[1-9][0-9]*', tag[1:]) is not None)
+        re.fullmatch(re.escape(version) + r'-(?:update|j773g-test|j715-test)\.[1-9][0-9]*', tag[1:]) is not None)
 
 
 def no_links(path):

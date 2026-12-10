@@ -3,7 +3,7 @@
 Installed M4 machines receive kernel, devicetree and boot-object fixes as signed
 pacman packages from the `[omarchy-m4]` repository, through
 `omarchy-m4-update`, without reinstalling
-([issue #49](https://github.com/Kb2uka/Omarchy-M4-Native/issues/49)). Owners
+([issue #49](https://github.com/kazuhidet/Omarchy-M4-Native/issues/49)). Owners
 connect once; see [updates.md](updates.md). This page is for maintainers and
 reviewers.
 
@@ -16,7 +16,7 @@ reviewers.
 | `linux-m4-omarchy` | The J713 kernel image and its modules | `7.1.9.m4.20261008-2` |
 | `omarchy-m4-gst-audio` | GStreamer's `autodetect` and `pulse` sinks in `/usr/lib/gstreamer-1.0`, for WebKitGTK and GStreamer apps | `1.28.7-1` |
 | `omarchy-m4-headphones` | The headphone jack card: two pinned modules, `m4-headphones`, its registration drop-in, UCM and WirePlumber files | `1-1`; `1-2` adds the headset microphone |
-| `omarchy-m4-cpu` | The CPU idle driver: one pinned module, `m4-cpu-idle` and its boot unit | `1-1` |
+| `omarchy-m4-cpu` | The CPU idle driver: one pinned module, `m4-cpu-idle` and its boot unit | `1-1`; `1-5` retries a leftover marker once after a proven orderly shutdown |
 | `omarchy-m4-evdi` | DisplayLink's evdi module and `libevdi`, for USB display adapters | `1.15.1-1` |
 | `omarchy-m4-backlight` | Native DCP backlight module, guarded startup, brightness-key routing and OSD | `1-1` |
 
@@ -54,7 +54,7 @@ reviewers.
   channel packages, never the rest of the system. The update notifier now says
   to run it.
 - **`omarchy-m4-speaker`** delivers the speaker protection startup fix
-  ([#61](https://github.com/Kb2uka/Omarchy-M4-Native/pull/61)). The audio modules
+  ([#61](https://github.com/kazuhidet/Omarchy-M4-Native/pull/61)). The audio modules
   stay manifest-managed outside pacman, so the package does not overwrite them.
   It stages the fixed `snd-soc-j713-group.ko` (`aaad802e…`) under
   `/usr/lib/omarchy-m4/`. A drop-in on `m4-j713-audio-register.service`
@@ -68,8 +68,8 @@ reviewers.
 ### omarchy-m4-boot 1-6 and omarchy-m4-gpu 1-1
 
 - **`omarchy-m4-gpu`** delivers the Air GPU power-limit fix
-  ([#57](https://github.com/Kb2uka/Omarchy-M4-Native/issues/57),
-  [#80](https://github.com/Kb2uka/Omarchy-M4-Native/pull/80)). alpha.1's module
+  ([#57](https://github.com/kazuhidet/Omarchy-M4-Native/issues/57),
+  [#80](https://github.com/kazuhidet/Omarchy-M4-Native/pull/80)). alpha.1's module
   required a GPU power limit of exactly 24800 mW, which only a 1000 mV top GPU
   state gives, so other Airs got no GPU and no desktop. The fixed module
   (`3cf47fa7…`, 390,752 bytes, built from [`gpu/j713/`](../gpu/j713/README.md)
@@ -153,7 +153,7 @@ file.
 
 ### omarchy-m4-boot 1-9
 
-- **Lid close locks the screen on installed Airs** ([#84](https://github.com/Kb2uka/Omarchy-M4-Native/issues/84)).
+- **Lid close locks the screen on installed Airs** ([#84](https://github.com/kazuhidet/Omarchy-M4-Native/issues/84)).
   The image fix (#85) reached only new images; this delivers it through
   `omarchy-m4-update`. The install script runs `m4-lid-lock.py`, which writes
   the lock screen's PAM file when it is missing and appends the two lid binds
@@ -208,6 +208,36 @@ file.
   lowest state. Guard `j713_pguard.ko` `91fe247e…`, pinned in
   `package-inputs` and `cpu_guard_module`.
 
+### omarchy-m4-cpu 1-4
+
+- **Orderly stop during the settle period**
+  ([#130](https://github.com/kazuhidet/Omarchy-M4-Native/issues/130)): a clean
+  SIGTERM (service restart or shutdown) while `m4-cpu-idle --boot` or `--start`
+  is settling now runs the marker cleanup as the loader stops, so the next boot
+  loads the driver instead of refusing on a stale strike. The previous signal
+  disposition is restored when the window ends, and a stop while a module load
+  is still pending still leaves the marker: crash protection is unchanged, and
+  the full 120 s settle is unchanged.
+- **Already-struck installs stay protected:** the package never clears a
+  historical marker, because its reason is unknowable. The upgrade prints the
+  recovery instead: `sudo m4-cpu-idle --start` retries the load in the running
+  session. `--disable` and `--boost off` choices are untouched.
+
+### omarchy-m4-cpu 1-5
+
+- **One retry after a proven orderly shutdown:** `--boot` can clear a leftover
+  attempt marker when its boot reached systemd-shutdown's final "Sending
+  SIGTERM to remaining processes" entry. New markers record the boot ID;
+  legacy markers must match exactly one journal boot by modification time.
+  The current boot, uncertain evidence and unexpected markers stay struck.
+- **Bounded recovery:** the retry writes `retry=1` before loading. A later boot
+  never clears that marker automatically, even with orderly shutdown evidence.
+  The settle cleanup and `sudo m4-cpu-idle --start` recovery remain unchanged.
+  The upgrade notice explains both paths and leaves the marker untouched.
+- **Package only:** neither kernel module changes; both retain their existing
+  `rebuilt-identical` source joins. Release 1-5 supersedes the owner's earlier
+  1-4 test build without reusing its package filename.
+
 ### omarchy-m4-headphones 1-2
 
 - **The headset microphone on the headphone jack**
@@ -232,7 +262,7 @@ file.
 ### omarchy-m4-gpu 1-2
 
 - **A failed GPU start can be read from the journal**
-  ([#82](https://github.com/Kb2uka/Omarchy-M4-Native/issues/82)). alpha.1's
+  ([#82](https://github.com/kazuhidet/Omarchy-M4-Native/issues/82)). alpha.1's
   `m4-gpu.service` appends `m4-gpu-start`'s output to `/tmp/m4-gpu-start.log`,
   which a restart clears, so the "desktop could not start" notice's
   `journalctl -u m4-gpu.service` showed nothing from the script. The drop-in now
@@ -248,7 +278,7 @@ file.
 ### omarchy-m4-boot 1-12
 
 - **Opt-in full-panel desktop** ([J713 camera notch](j713-notch.md),
-  [#89](https://github.com/Kb2uka/Omarchy-M4-Native/issues/89)):
+  [#89](https://github.com/kazuhidet/Omarchy-M4-Native/issues/89)):
   `sudo m4-notch --show` makes the next boot use all 2560x1664 pixels, with the
   Omarchy bar's center widgets split left and right of the camera.
   `sudo m4-notch --hide` goes back. Installing the package changes nothing.
@@ -272,7 +302,7 @@ file.
 ### omarchy-m4-gpu 1-3
 
 - **GPU and desktop on the eight-core GPU**
-  ([#118](https://github.com/Kb2uka/Omarchy-M4-Native/pull/118), by Jeff
+  ([#118](https://github.com/kazuhidet/Omarchy-M4-Native/pull/118), by Jeff
   Hollis). The base-model Air's GPU has the same ten core positions with two
   fused off. The #57 module accepted only the ten-core mask `0x3ff`, so an
   eight-core Air (one reports `0x3bd`) got no GPU and no desktop. The module
@@ -350,6 +380,54 @@ file.
   is claimed.
 
 
+### Retained bounds candidate: boot 1-19 and speaker 1-5
+
+These develop-branch packages deliver the [retained bounds correction](j713-retained-bounds.md).
+They are not a statement that the public channel has been promoted.
+The base kernel package remains unchanged. Boot stages Image `ca1fff57…`
+beside it and accepts only the explicit old/new same-release kernel pair;
+speaker stages MCA `fb941df4…` and applies it before audio registration.
+The other audio component pins and owner boot arguments/firmware are preserved.
+The boot package requires speaker `>=1-5`, including when an older updater
+does not explicitly request the speaker package.
+
+The updater refreshes only the channel database, then uses pacman's installed
+and upgradable package queries with the full installation configuration.
+Only missing or upgradable channel names enter its transaction. Equal or
+newer installed packages stay installed, including a qualified candidate
+whose public-channel counterpart is older. An empty transaction still runs
+boot composition and reports recovery/restart status. Query errors or diagnostics,
+including configuration warnings, stop installation; resolve the reported cause
+before retrying. This selection does not perform a general system upgrade.
+The restart flag describes work observed by that updater run; it does not
+persist a reboot acknowledgement for boot-only changes. Follow the restart
+instruction from the original update even if a later rerun reports no new work.
+
+MCA inspection is `sudo m4-speaker-module --component mca`. A rollback request
+is `sudo m4-speaker-module --component mca --rollback`; it requires a verified
+stock module and manifest backup before promising restoration at the next boot.
+The resulting MCA hold is `/var/lib/omarchy-m4/mca-module/hold`, independent
+of the speaker hold. Once inspection confirms the completed stock rollback
+and no pending rollback request, `sudo rm -- /var/lib/omarchy-m4/mca-module/hold`
+releases that hold; restart to apply the staged MCA module. Never run the
+service's `--boot` operation to swap loaded audio
+modules in a live session. Unknown states or missing rollback intent require
+inspection and verified recovery, rather than repeated reboot promises.
+
+Inspect an interrupted operation or a requested rollback with sudo: these states
+may need to read the root-only stock backup. Without access the helper returns a
+controlled permission refusal; it cannot verify recovery or promise completion.
+Without a rollback marker, inspection of a current component or a held stock
+or forward state does not read that backup.
+
+The restart hint identifies recognized staged work rather than preflighting
+every boot-time write. In particular, an unexpected existing backup half can
+still make the first application of a staged module over the stock module
+refuse safely. If a restart does not apply the staged module, inspect both
+components with `sudo m4-speaker-module` and
+`sudo m4-speaker-module --component mca`, then read
+`journalctl -b -u m4-j713-audio-register.service` before retrying.
+
 ## Connecting new installs
 
 The release root builder (`tools/prepare-j713-release.py`) adds
@@ -361,8 +439,10 @@ The release root builder (`tools/prepare-j713-release.py`) adds
 fires every 20 minutes of wall-clock time until the script succeeds, because
 Wi-Fi usually arrives after first login. Success writes
 `/var/lib/omarchy-m4/connected` and disables the timer. The service has no
-timeout of its own, so it is never killed in the middle of its rollback. A
-failed attempt leaves `pacman.conf` and `boot.bin` as they were; the channel's
+timeout of its own, so it is never killed in the middle of its rollback. An
+installation failure restores the previous pacman configuration, but package
+files or the boot transition may already have changed. Follow the composer's
+inspection/recovery report, then rerun `omarchy-m4-update`. The channel's
 signing key, imported before the network step, stays trusted. Setup takes an
 exclusive lock, so this service and a manual connect or `omarchy-m4-update` run
 one after the other.
@@ -380,7 +460,7 @@ redistributed and must never be regenerated by a package.
 1. It parses the current file strictly. Exactly one layout must consume the
    whole file, and decoy text inside the loader is rejected.
 2. It requires the current kernel and devicetree to be in the known alpha.1
-   lineage (kernel `c3704cfd…`; devicetree `67dc6145…` alpha.1, `e54c77a7…`
+   lineage (kernel `c3704cfd…` or retained-bounds `ca1fff57…`; devicetree `67dc6145…` alpha.1, `e54c77a7…`
    update 1, `033025bb…` with [CPU frequency scaling](j713-cpufreq.md),
    `08e8e719…`, which adds [CPU die temperature](j713-cpu-temperature.md), or
    `fdedc09f…`, which adds [E-cluster states and a CPU thermal zone](j713-cpu-idle.md)).
@@ -391,23 +471,117 @@ redistributed and must never be regenerated by a package.
    native-backlight tree it also requires a known current stage2 and selects
    the pinned handoff loader for the same notch preference. Boot arguments,
    including trackpad options, and the owner's firmware payload remain
-   byte-identical and are checked again in the result.
+   byte-identical and are checked again in the result. See
+   [Early-root transitions](#early-root-transitions) for the one part of the
+   initramfs that may move.
 4. **Protected stack:** it refuses any kernel the installed video stack
    (`/etc/omarchy/j713-video-manifest.json`: `boot_kernel_sha256` and
    `kernel_release`) or audio stack (`kernel_release`) is not qualified for. It
-   also refuses when that kernel's module directory is missing.
-5. It checks free space on the EFI partition. It saves the current file as
-   `boot.bin.previous`, then writes a verified temporary copy and renames it
-   over `boot.bin`. An identical result writes nothing.
+   also refuses when that kernel's module directory is missing. The explicit
+   old/new kernel transition checks both manifests and the same release, and
+   updates only the video's kernel pin together with the boot transition.
+5. It checks EFI free space and, for journaled transitions, the filesystem
+   containing the snapshot store. Both complete boot objects are saved before
+   the journal is written. Commit writes the recorded previous object, video
+   pin and target boot object, then clears the journal. Retrying uses those
+   saved objects even after either boot rename. A later packaged devicetree
+   can be composed after recovery without discarding the original validated
+   cross-kernel rollback copy. An identical ordinary result writes nothing.
 
-Every failed check leaves `boot.bin` unchanged; a pacman hook cannot roll back
-package files, so the old boot object simply keeps booting. The hook
+Checks before a write leave `boot.bin` unchanged. A failure during recovery
+can follow a completed write, and a pacman hook cannot roll back package files.
+The error reports that uncertainty and the applicable recovery action. The hook
 (`90-omarchy-m4-boot.hook`, PostTransaction) runs after any transaction that
 installs or upgrades the composer, the kernel image or the devicetree.
 Standalone writes share pacman's database lock with `m4-notch`; the internal
 package-hook mode uses the transaction lock already held by pacman. Rollback
 restores stage2 and tree together and refuses different owner firmware/boot
 arguments or a changed notch preference.
+
+### Early-root transitions
+
+The `m1n1_initramfs` payload is two archives: the portable early-root gzip
+built by `tools/build-m4-initramfs.py` (no firmware, no per-machine data),
+zero padding to a four-byte boundary, then the owner's uncompressed newc
+firmware archive. Only the first can change through the channel, and only its
+`/init`.
+
+- **No early-root archive is shipped.** `omarchy-m4-boot` stages only
+  `tools/m4-ssd-init` as `/usr/lib/omarchy-m4/early-root/init`. The other
+  files of the archive (BusyBox, `nvme-apple.ko`, the e2fsprogs tools and
+  their libraries) are the ones already in the owner's `boot.bin`.
+- **While no `/init` is staged,** the whole payload is kept byte for byte.
+- **With one staged,** its hash must be in `EARLY_ROOT_INITS`, which names
+  the archive it belongs to; an unknown packaged `/init` is refused. The
+  installed payload must split into a known early-root gzip, zero padding to
+  four bytes, and one newc archive that ends with its trailer and has only
+  zero bytes after it.
+- **Any other payload is kept whole,** as before any `/init` was staged. That
+  includes an early root changed by hand and a payload with another archive
+  appended after the firmware, as a test build leaves it. The kernel and
+  devicetree still move, and the receipt's `early_root` says
+  `kept whole: …` with the reason, so that machine visibly stays without the
+  new `/init`.
+- **Archives are known by their uncompressed CPIO** (`KNOWN_EARLY_ROOTS`), so
+  an archive compressed by another zlib is still recognized.
+- **The move,** only for an exact `EARLY_ROOT_TRANSITIONS` pair:
+  - the installed CPIO's one `/init` entry gets the packaged data, its size
+    field and padding; every other header and file stays byte for byte, and
+    the archive is padded to 512 bytes as `gen_init_cpio` writes it;
+  - the result must be the CPIO the packaged `/init` names, or nothing is
+    written;
+  - it is compressed as the builder does (no name, mtime 0, level 9). From
+    alpha.1's archive this gives `4b46ee26…` byte for byte, and the reverse
+    gives `0b4e8f8a…`;
+  - the firmware archive is copied byte for byte, re-padded to four bytes,
+    and the payload length is recomputed.
+
+  A later installed archive than the packaged `/init` names is kept.
+- **Rollback and journals:** `boot.bin.previous`, `--rollback` and the
+  journal accept two boot objects whose firmware archive and boot arguments
+  are identical and whose early-root CPIOs are equal or a listed pair.
+
+| Early-root archive | CPIO SHA-256 | gzip SHA-256 (as built) | `/init` |
+| --- | --- | --- | --- |
+| `v0.1.0-alpha.1` | `fc173dd4546456ae5986292a3d9ce2bd8d20788d4d8eec4b54861fa47882dc37` | `0b4e8f8ac58ec7afda6de5810b1f96599f582297e246cbe7ac4dfdfad8e0af28` | `3f30019b…`: `insmod … nvme-apple.ko` |
+| `flush-interval-0` | `bc94f7f58bb6a6c1d475f54d69b09d499668a6fdb8986ff0f12db8e7dbd2a0c6` | `4b46ee268a36cdadf5af64b244c2031b2c3d3e94f648c2c8ed7ca75d0a11400b` | `cab3390b…`: `insmod … nvme-apple.ko flush_interval=0` (#178) |
+
+Both archives also rebuild from their inputs with
+[the early-root builder](j713-ssd-root-preparation.md#rebuild-the-known-early-root-archives).
+
+### Boot rollback and interrupted transitions
+
+Inspect with `sudo m4-boot-compose`, or inspect the rollback target with
+`sudo m4-boot-compose --rollback`. To apply the validated rollback, run
+`sudo m4-boot-compose --rollback --apply`. Both same-kernel tree/loader
+rollbacks and cross-kernel rollbacks journal their original target before
+replacing either boot copy. A completed rollback holds boot updates;
+ordinary updater runs and package hooks leave that choice in place.
+`sudo m4-boot-compose --resume-updates --apply` composes the installed package
+state and releases the hold only after success. Another component may still
+need its own restart while boot updates remain held.
+
+The journal is `/var/lib/omarchy-m4/boot-compose/journal`; complete boot
+snapshots remain under its sibling `snapshots/` directory after success.
+Each distinct snapshot occupies one complete boot object's size and contains
+the owner's private firmware. They are retained for recovery, not published
+or automatically pruned. New journaled work budgets both images plus a 1 MiB
+margin on that filesystem; resuming existing snapshots requires the margin.
+EFI space is checked separately. A refusal preserves existing recovery data.
+
+When a journal is pending, resume its recorded operation: `--apply` for an
+apply without a hold, `--rollback --apply` for a rollback. An apply journal
+with a retained hold, including an interrupted release of that hold, requires
+`sudo m4-boot-compose --resume-updates --apply`. Inspection and the notch
+refusal name the applicable command. A notch change is refused until
+that operation finishes. Outside pending recovery, a new rollback refused
+for a different notch preference reports `m4-notch --show` or `--hide` to
+restore the matching preference before retrying.
+A corrupt journal, owner mismatch, or live boot object matching neither
+snapshot requires inspection and repair from a verified owner backup.
+Do not delete the journal or snapshots to bypass validation. If the journal
+has already been cleared, the error names the explicit command to retry after
+fixing the cause. Finally rerun `omarchy-m4-update` to complete its reporting.
 
 Equivalence on hardware: run on the Air against its own alpha.1 `boot.bin`
 (`54273bb8…`), the composer produced `deb79273…`, byte-identical to the
@@ -469,6 +643,12 @@ repository is searched before `[core]`.
   manifests name it. Until then the composer refuses it on every machine.
   Publishing a new module release removes the old module directory on upgrade,
   so CI only accepts the release pinned in `channel.json`.
+- **Early root (`/init` only):** add the new CPIO's hash to
+  `KNOWN_EARLY_ROOTS`, its `/init` hash to `EARLY_ROOT_INITS` and the pair to
+  `EARLY_ROOT_TRANSITIONS` in `tools/m4-boot-compose.py`, record how it is
+  rebuilt, and bump `pkgrel`; the boot package stages `tools/m4-ssd-init`.
+  Ship J713 evidence for the `/init` with the PR. A change to any other file
+  of the early root cannot be shipped this way.
 - **Composer or packaging only:** bump `pkgrel`.
 
 A published package file is never replaced. CI fails a change that alters a
@@ -477,7 +657,7 @@ package's contents without a new version.
 ## Repository, signing and publishing
 
 - **Hosting:** assets of the GitHub release `packages` (pre-release), served at
-  `https://github.com/Kb2uka/Omarchy-M4-Native/releases/download/packages`.
+  `https://github.com/kazuhidet/Omarchy-M4-Native/releases/download/packages`.
   Inputs that are not built from this repository live, hash-pinned, in the
   `package-inputs` release. That covers the kernel payload; the devicetree
   comes from the update 1 release.
@@ -488,9 +668,12 @@ package's contents without a new version.
   packages with makepkg on a standard hosted runner. It runs on every PR and
   branch push, checks policy, then installs them with real pacman into a
   sandboxed alpha.1-style root. There, a throwaway key signs a local copy, the
-  setup script connects the root twice, and protected stand-ins and `boot.bin`
-  must stay byte-identical. pacman must also refuse a database signed by an
-  untrusted key.
+  setup script connects the root twice. The first run changes only the expected
+  boot kernel and video pin; the second is idempotent. Protected stand-ins and
+  the unchanged base package are checked separately. Another signed fixture
+  proves that newer installed candidates stay installed while an older package
+  upgrades. pacman must also refuse an untrusted database signature. Scriptlets
+  are skipped in the sandbox; native evidence separately records the real hook.
 - **Publishing:** only the `publish` job, only on `main`, inside the
   `package-publish` environment (deployments restricted to `main`), receives
   the private key as `PACKAGE_SIGNING_KEY`. It keeps already-published package
@@ -508,19 +691,121 @@ package's contents without a new version.
 
 ```sh
 # Environment limited to main, then the key, read from the maintainer's offline copy.
-gh api -X PUT repos/Kb2uka/Omarchy-M4-Native/environments/package-publish \
+gh api -X PUT repos/kazuhidet/Omarchy-M4-Native/environments/package-publish \
   -F 'deployment_branch_policy[protected_branches]=false' \
   -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/Kb2uka/Omarchy-M4-Native/environments/package-publish/deployment-branch-policies \
+gh api -X POST repos/kazuhidet/Omarchy-M4-Native/environments/package-publish/deployment-branch-policies \
   -f name=main -f type=branch
 GNUPGHOME=~/.config/omarchy-m4/signing-gnupg gpg --armor --export-secret-keys 578DF78177CF6DF29B888B8C9404F3CC90797A50 |
   gh secret set PACKAGE_SIGNING_KEY --env package-publish
 ```
 
-Keep an offline copy of the private key and its revocation certificate. To
-rotate it, publish a keyring package that adds the new key and revokes the old
-one. Sign it with the old key, then switch the fingerprint in
-`channel.json` and `tools/m4-channel-setup.py`.
+Keep an offline copy of the private key and its revocation certificate.
+
+### Rotating the signing key
+
+Rotate in two phases, each published from `main`. Do not add the new key and
+revoke the old one in the same keyring package. A machine that installs such a
+package disables the old key, and from then on refuses the database, which is
+still signed by the old key. Signing the database with both keys does not
+bridge the gap either. pacman checks every signature in a `.sig` and refuses
+the database if any of them is from a key it does not know, so a machine that
+knows only the old key refuses a database signed by both.
+
+1. **Prepare the new key.** Make an ed25519 key used only for this
+   repository, offline, with its revocation certificate. Keep both next to the
+   old key's.
+2. **Phase 1: add the new key; everything is still signed by the old key.**
+   - Publish a new `omarchy-m4-keyring` version whose `omarchy-m4.gpg` holds
+     both public keys and whose `omarchy-m4-trusted` lists both fingerprints.
+     `omarchy-m4-revoked` stays empty. Its `post_upgrade` runs
+     `pacman-key --populate omarchy-m4`, which adds and locally signs the new
+     key.
+   - Ship `tools/m4-channel-setup.py` with both public keys (`PUBLIC_KEY`,
+     the keyring's `omarchy-m4.gpg`) and both fingerprints (`FINGERPRINTS`).
+     This needs a new `omarchy-m4-boot`, which carries the script. Kits built
+     from then on connect machines that already trust both keys.
+   - The publishing job keeps signing with the old key.
+3. **Wait.** Leave phase 1 published long enough for machines to update. The
+   channel has no way to count them. Any machine that has not installed the
+   phase 1 keyring when phase 2 goes out will need the manual step below.
+4. **Phase 2: switch to the new key and revoke the old one.**
+   - Replace `PACKAGE_SIGNING_KEY` with the new key, and set
+     `signing_fingerprint` in `channel.json` to its fingerprint.
+   - Re-sign every published package, and the databases, with the new key.
+     After this phase, machines refuse anything still signed by the old key,
+     including packages that were published before the rotation.
+   - Publish a keyring version that trusts only the new key and lists the old
+     one in `omarchy-m4-revoked`, signed by the new key. Its populate step
+     disables the old key.
+   - Leave only the new fingerprint in `FINGERPRINTS` in
+     `tools/m4-channel-setup.py`. Its `PUBLIC_KEY` stays equal to the keyring's
+     `omarchy-m4.gpg`, which still holds the old key. The script adds that key
+     but does not sign it locally, so pacman does not trust it.
+5. **Machines that missed phase 1.** They know only the old key, so they
+   refuse the phase 2 channel with `key ... is unknown`. Recover such a machine
+   by hand: add the new public key and locally sign it, after checking its
+   fingerprint against this document. The next update then installs the
+   current keyring:
+
+   ```sh
+   sudo pacman-key --add omarchy-m4-new.asc
+   sudo pacman-key --lsign-key <new fingerprint>
+   ```
+
+Three lists in `channel.json` describe each state. `OLD` and `NEW` stand for
+the two fingerprints:
+
+| State | `signing_fingerprint` | `trusted_fingerprints` | `revoked_fingerprints` |
+| --- | --- | --- | --- |
+| Normal | `OLD` | `[OLD]` | `[]` |
+| Phase 1 | `OLD` | `[OLD, NEW]` | `[]` |
+| Phase 2 | `NEW` | `[NEW]` | `[OLD]` |
+
+The tools follow these lists:
+- `tools/check-m4-packages.py` refuses any other combination: the signing key
+  must be trusted, and no key may be both trusted and revoked. It also checks
+  that the keyring package matches the lists exactly:
+  - `omarchy-m4.gpg` holds the trusted and the revoked keys;
+  - `omarchy-m4-trusted` lists the trusted keys, in order;
+  - `omarchy-m4-revoked` lists the revoked keys.
+- `tools/publish-m4-packages.py` signs with `signing_fingerprint` only, and
+  refuses to publish when that key is revoked. A published package keeps its
+  bytes. It is re-signed only in phase 2, when its published signature is by a
+  revoked key. That signature is verified with the revoked key, from the
+  keyring's `omarchy-m4.gpg`, and then replaced by one from the new key. A
+  signature by any other key still stops publishing. The databases are signed
+  again, because their published signatures no longer verify against
+  `signing_fingerprint`. The verification also works if `omarchy-m4.gpg`
+  carries the old key's revocation certificate. gpg then still reports one
+  good signature by the old key, flagged as revoked, and
+  `tests/test_m4_signing_keys.py` checks this with real gpg.
+- `tools/m4-channel-setup.py` signs every key in `FINGERPRINTS` locally. The
+  tests require `FINGERPRINTS` to equal `trusted_fingerprints`, and
+  `PUBLIC_KEY` to equal the keyring's `omarchy-m4.gpg`.
+
+The sequence was rehearsed with throwaway keys under pacman 7.1.0 and gnupg
+2.4.9, on Omarchy aarch64. The rehearsal scripts are
+[`tools/key-rotation-trial.sh`](../tools/key-rotation-trial.sh) and
+[`tools/key-rotation-two-phase.sh`](../tools/key-rotation-two-phase.sh).
+Run them as root:
+
+```sh
+sudo bash tools/key-rotation-two-phase.sh [RESULT_DIR]
+```
+
+Each one works in a sandbox under `/var/tmp`, with its own databases, keyrings
+and RootDirs, and runs pacman with no network. The sandbox is deleted at the
+end. The system's pacman state is never touched. `RESULTS.txt` in the run
+folder should list only PASS.
+- The one-step keyring cut an updated machine off its own channel, with
+  `key ... is disabled`.
+- With the two phases:
+  - a machine that took phase 1 synced throughout, and refused the old key
+    after phase 2;
+  - a setup that knew both keys connected to the phase 2 channel;
+  - a machine that skipped phase 1 was refused, and updated after the
+    manual step.
 
 ## Corresponding source
 
@@ -531,11 +816,14 @@ its pinned corresponding source and its rebuild correspondence in
 package version not yet published has a `rebuilt-identical` join for each
 binary it downloads. A version already published byte for byte is on Airs and
 is not uploaded again, so it passes; any new version of it needs the rebuild
-first. Joins stay `unverified` until a byte-identical rebuild is recorded:
+first. Binaries that only a tester kit carries and no channel package downloads,
+such as the J715 kit's GPU module, are joined under `kit_binaries` in the same file
+and must be `rebuilt-identical`; they are not channel inputs, so they never count
+as stale joins. Joins stay `unverified` until a byte-identical rebuild is recorded:
 
 - **Kernel (`linux-m4-omarchy`):** The kernel package's build identity is recorded
   from the kernel tree and configuration published with
-  [v0.1.0-alpha.1](https://github.com/Kb2uka/Omarchy-M4-Native/releases/tag/v0.1.0-alpha.1)
+  [v0.1.0-alpha.1](https://github.com/kazuhidet/Omarchy-M4-Native/releases/tag/v0.1.0-alpha.1)
   (`source/kernel-controller.tar.gz`), plus the J713 input patches in
   `patches-kernel/j713-input/` in this repository; as with the release kernel, a
   byte-identical rebuild is not claimed.
@@ -548,8 +836,11 @@ first. Joins stay `unverified` until a byte-identical rebuild is recorded:
   `tools/build-j713-pboost-dtb.py`).
 - **Speaker protection module (`omarchy-m4-speaker`):** `snd-soc-j713-group.ko`
   (`aaad802e…`), built from `audio/j713/kernel/` on the alpha.1
-  kernel-controller tree with `reference-sound-exports.symvers`; an identical
-  rebuild is not yet recorded.
+  kernel-controller tree with `reference-sound-exports.symvers`. Four clean
+  retained-recipe builds reproduced its historical bytes. Its five linked
+  source files remain pinned to their original commit; the sibling MCA join
+  records the shared recipe prerequisites. MCA `fb941df4…` and retained Image
+  `ca1fff57…` have separate exact source joins and the same rebuild evidence.
 - **Air GPU module (`omarchy-m4-gpu`):** `asahi_m4.ko` (`3cf47fa7…`), built from
   `gpu/j713/asahi/g16.rs` on the alpha.1 kernel tree with
   `gpu/j713/build-test-module.sh`. Rebuilt byte for byte (`rebuilt-identical`),
@@ -559,7 +850,9 @@ first. Joins stay `unverified` until a byte-identical rebuild is recorded:
   the alpha.1 kernel-controller tree with `tools/build-j713-headphones.sh`.
 - **CPU idle and boost guard (`omarchy-m4-cpu`):** `j713_cpuidle.ko` (`a2a7947a…`)
   and `j713_pguard.ko` (`91fe247e…`), built from `cpu/j713/` on the alpha.1
-  kernel tree with `cpu/j713/build-module.sh`.
+  kernel tree with `cpu/j713/build-module.sh`. The shipped modules are
+  unchanged; both were rebuilt byte for byte in two clean offline builds on
+  2026-10-20 and compared against the published binaries (`rebuilt-identical`).
 - **Display handoff stage2 (`omarchy-m4-boot`):** hidden `b86aee68…` and shown
   `692f656c…` variants from alpha.1's stage2 archive, the bounded T8132 handoff
   in `display/j713/m1n1-base/` and the optional notch patch. Two clean x86-64

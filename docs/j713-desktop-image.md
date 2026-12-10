@@ -99,17 +99,21 @@ manifest until the replacement has completed native qualification.
    Do not mark provisioning complete in the image itself.
 
 The M4 block at the end of `~/.config/hypr/hyprland.lua` sets a fallback monitor
-scale, software cursor, scrolling and diagnostic logging after the personal
-modules. It also registers the `hyprland.start` hook that finalizes the UWSM
+scale (`scale = 2`), software cursor, scrolling and diagnostic logging after the
+personal modules. It also registers the `hyprland.start` hook that finalizes the UWSM
 environment and starts the session services. Change these M4 settings in that
-final block; the scalar settings override earlier assignments. A named monitor
-rule can still take precedence over the fallback monitor rule. Other packaged
-and personal settings retain their normal loading order.
+final block; the scalar settings override earlier assignments. Because this block
+executes after `monitors.lua`, its fallback rule is applied last, so a scale set
+through the status bar scale widget (`omarchy-hyprland-monitor-scaling`) or
+`monitors.lua` may not survive a configuration reload unless it is set in this
+final block or by an explicit named monitor rule
+([issue #160](https://github.com/kazuhidet/Omarchy-M4-Native/issues/160)).
+Other packaged and personal settings retain their normal loading order.
 
 ### Lid close and the lock screen
 
 The same block binds the lid
-([issue #84](https://github.com/Kb2uka/Omarchy-M4-Native/issues/84)). Closing
+([issue #84](https://github.com/kazuhidet/Omarchy-M4-Native/issues/84)). Closing
 the lid locks the session and opening it lights the lock screen, as Omarchy does
 on a laptop whose logind ignores the lid. Without this change the lid does
 nothing on J713:
@@ -124,7 +128,7 @@ nothing on J713:
   treats any connector not named `eDP`, `LVDS` or `DSI` as external, and the
   J713 panel is the simpledrm connector `Unknown-1`, so it always succeeds. The
   binds leave the check out. External displays do not work on J713 yet
-  ([#58](https://github.com/Kb2uka/Omarchy-M4-Native/issues/58)); once they do,
+  ([#58](https://github.com/kazuhidet/Omarchy-M4-Native/issues/58)); once they do,
   closing the lid will still lock.
 - The lock screen itself refused to lock (`omarchy-shell lock lock` answered
   `missing-pam`). Omarchy's installer runs `omarchy-apply-lock` to write
@@ -227,6 +231,15 @@ Apple M4 and read back the expected pixel without GL errors. The sandbox
 remained enabled. Browser launches must inherit the matching M4 library paths;
 starting from a sparse SSH environment selected incompatible system libraries.
 
+The image helper also installs `etc/xdg/uwsm/env.d/90-m4-gdk-gl` to export
+`GDK_GL=gles` ([issue #158](https://github.com/kazuhidet/Omarchy-M4-Native/issues/158)).
+The project's M4 Mesa libraries under `/opt/m4-mesa/lib` supply EGL, GLES and GBM
+without desktop OpenGL (`libGL.so`). By default GTK3 requests a desktop OpenGL
+context through libepoxy and falls back to software with broken textures when
+desktop GL is missing. Setting `GDK_GL=gles` in the session environment instructs
+GTK3 applications (such as RustDesk and Tauri/WebKitGTK apps) to request an
+OpenGL ES context instead, allowing them to render on the M4 GPU.
+
 This corrects one startup failure. Local 60 fps playback still dropped frames
 after the change. The installed
 session was tested by relaunching the browser; a fresh native owner boot with
@@ -261,6 +274,8 @@ root:
 sudo install -d -m 0755 /etc/xdg /etc/xdg/uwsm /etc/xdg/uwsm/env.d
 printf '%s\n' 'export MESA_SHADER_CACHE_DISABLE=false' | sudo tee /etc/xdg/uwsm/env.d/90-m4-shader-cache >/dev/null
 sudo chmod 0644 /etc/xdg/uwsm/env.d/90-m4-shader-cache
+printf '%s\n' 'export GDK_GL=gles' | sudo tee /etc/xdg/uwsm/env.d/90-m4-gdk-gl >/dev/null
+sudo chmod 0644 /etc/xdg/uwsm/env.d/90-m4-gdk-gl
 ```
 
 Save work, log out and log back in to reload the session environment. Verify

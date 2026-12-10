@@ -27,6 +27,8 @@ STAGED = {
                         'omarchy-m4-update': 'tools/omarchy-m4-update',
                         'm4-lid-lock.py': 'tools/m4-lid-lock.py',
                         'm4-notch.py': 'tools/m4-notch.py',
+                        # The early-root /init the composer rebuilds the owner's archive with.
+                        'm4-ssd-init': 'tools/m4-ssd-init',
                         # Notices for the notch stage 2, an m1n1 build (display/j713).
                         'm1n1-LICENSE': 'display/j713/m1n1-base/LICENSE',
                         'm1n1-README.md': 'display/j713/m1n1-base/README.md',
@@ -39,7 +41,9 @@ STAGED = {
                         'm1n1-LICENSE.OFL-1.1': 'display/j713/m1n1-base/3rdparty_licenses/LICENSE.OFL-1.1',
                         'm1n1-LICENSE.tinf': 'display/j713/m1n1-base/3rdparty_licenses/LICENSE.tinf',
                         'MIT.txt': 'LICENSES/MIT.txt',
-                        'GPL-2.0-or-later.txt': 'LICENSES/GPL-2.0-or-later.txt'},
+                        'GPL-2.0-or-later.txt': 'LICENSES/GPL-2.0-or-later.txt',
+                        # The retained-bounds image is GPL-2.0-only. Boot did not stage that text before.
+                        'GPL-2.0-only.txt': 'LICENSES/GPL-2.0-only.txt'},
     'omarchy-m4-speaker': {'m4-speaker-module.py': 'tools/m4-speaker-module.py',
                            'MIT.txt': 'LICENSES/MIT.txt',
                            'GPL-2.0-only.txt': 'LICENSES/GPL-2.0-only.txt'},

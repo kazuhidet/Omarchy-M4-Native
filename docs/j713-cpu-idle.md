@@ -1,9 +1,9 @@
 # J713 CPU idle, E-cluster clocks and a CPU thermal zone
 
-Issue [#66](https://github.com/Kb2uka/Omarchy-M4-Native/issues/66) asks for
+Issue [#66](https://github.com/kazuhidet/Omarchy-M4-Native/issues/66) asks for
 macOS-like CPU behaviour on the fanless Air: short bursts at high clocks, cool
 the rest of the time. Its first step is CPU idle
-([#65](https://github.com/Kb2uka/Omarchy-M4-Native/issues/65)). This change
+([#65](https://github.com/kazuhidet/Omarchy-M4-Native/issues/65)). This change
 delivers that step, raises the E-cluster clocks, and adds a CPU die thermal zone
 as a safety net. P-core boost above 1800 MHz is the next step:
 [J713 P-core boost](j713-cpu-boost.md).
@@ -67,7 +67,23 @@ one-strike rule:
   driver. A lost-state fault shows within milliseconds of a core's first
   power-down, so a boot that dies while loading or settling leaves the marker,
   and the next boot loads nothing. `sudo m4-cpu-idle --start` retries in the
-  running session.
+  running session. A clean stop during the settle period is not a death: a
+  service restart or shutdown sends SIGTERM, the loader clears the marker as it
+  stops, and the next boot tries again
+  ([#130](https://github.com/kazuhidet/Omarchy-M4-Native/issues/130)). A stop
+  while a module load is still pending still leaves the marker, because that
+  load's outcome is unknowable.
+- At boot, a leftover marker can earn one automatic retry if the journal
+  proves that the boot which wrote it later shut down in order. New markers
+  record their boot ID. For an older marker, its modification time must fall
+  within exactly one boot in the journal. That boot must differ from the
+  current boot and contain systemd-shutdown's final "Sending SIGTERM to
+  remaining processes" entry. A missing or unreadable journal, ambiguous boot
+  history or an unexpected marker keeps the strike. The retry writes a new
+  marker with `retry=1` before loading; that marker is never cleared
+  automatically by a later boot, even after an orderly shutdown. A successful
+  settle or clean stop during settling still clears it as usual.
+  `sudo m4-cpu-idle --start` still retries in the running session.
 - `sudo m4-cpu-idle --disable` is the off switch (hold file
   `/var/lib/omarchy-m4/cpu-idle/hold`); `--enable` turns it back on. A loaded
   driver stays until the next restart.
