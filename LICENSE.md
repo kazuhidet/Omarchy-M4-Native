@@ -25,6 +25,9 @@ Existing file-level notices using KB2UKA remain valid and are preserved.
 | Original J713 packaging tools, tests and service templates, `audio/j713/README.md`, `audio/j713/policy/` routing/metadata configuration | MIT |
 | `audio/j713/kernel/`, `audio/j713/bootstrap/`, `audio/j713/topology/` | Linux-derived GPL-2.0-only unless a file-level notice grants additional choices |
 | `audio/j713/speakersafetyd/` | GPL-2.0-only application; vendored ALSA has its own Apache-2.0 OR MIT licenses |
+| `audio/j715/README.md`, `audio/j715/j715.conf`, `audio/j715/policy/` routing, graph and metadata configuration, `tools/m4-j715-speaker-id.py` and the J715 audio tests | MIT |
+| `audio/j715/owner-fir/` and `tools/m4-j715-fir-owner.py`: the J715 filter generator, adapted from the J713 one | MIT, retaining the KB2UKA notices of the J713 files they adapt |
+| `audio/j715/bootstrap/`, `audio/j715/topology/` | Linux-derived GPL-2.0-only unless a file-level notice grants additional choices |
 | `patches-kernel/brcmfmac-bcm4388-rev6-c2-v116.patch`: Broadcom `fwil_types.h` and `pcie.c` hunks | ISC |
 | `patches-kernel/j713-input/dockchannel-power-v2.patch`: Asahi DockChannel HID hunks | GPL-2.0-only OR MIT |
 | `patches-m1n1/j773s/`: CJ Damsleth's T6040 m1n1 changes from damsleth/wallace, one ported to a newer upstream | MIT, as published by wallace for its m1n1 patches, retaining each patch's authorship |
@@ -37,6 +40,9 @@ Existing file-level notices using KB2UKA remain valid and are preserved.
 
 The J713 headphone jack rows above are Copyright (c) 2026 Luthfi Hizb, under
 the same terms.
+
+The J715 speaker rows above are Copyright (c) 2026 Kazuhide Takahashi for the
+J715 additions, under the same terms.
 
 An `OR` grants a choice between the listed alternatives for that material.
 A patch containing multiple source files keeps the terms of each affected
@@ -90,3 +96,11 @@ those Apple inputs.
 `audio/j713/qualified.json` keeps its historical hold for the earlier reference
 files. Other corresponding-source requirements remain described in
 [audio/j713/README.md](audio/j713/README.md).
+
+## J715 runtime assets
+
+The J715 numerical filters are included under `audio/j715/filters/` as static
+platform data, on the same basis as the J713 ones. Their
+[provenance record](audio/j715/filters/README.md) distinguishes those final
+coefficients from the Apple software and tuning inputs used to reproduce them.
+The source-code licenses above do not grant rights in those Apple inputs.
