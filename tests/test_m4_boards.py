@@ -27,6 +27,7 @@ import unittest.mock
 from m4_board_identities import (BOARDS, FOREIGN_SOC, NEAR_MISS_BOARD, NEAR_MISS_SOC, QUALIFIED, ROOT, SOC, SOCS,
                                  TABLE, TABLE_PATH, TESTING, UNQUALIFIED, identity, refused_identities)
 from test_j713_gpu_air_gate import SOURCE as G16, item
+from test_m4_xr30 import MODULE as XR30, Xr30Fixture
 
 DOC = ROOT / 'docs/m4-boards.md'
 COMPATIBLE = 'sys/firmware/devicetree/base/compatible'
@@ -302,6 +303,43 @@ GATES = (
 def snapshot(root):
     return {str(path.relative_to(root)): path.read_bytes() if path.is_file() else None
             for path in sorted(root.rglob('*'))}
+
+
+class Xr30BoardGate(Xr30Fixture):
+    """An otherwise eligible native display must not opt another Mac into private Mesa."""
+
+    def test_native_panel_selection_is_limited_to_the_two_airs(self):
+        for board in BOARDS:
+            with self.subTest(board=board['target']):
+                self.put(self.tree / 'compatible', identity(board))
+                if board['target'] in ('J713', 'J715'):
+                    self.assertEqual(XR30.inspect(self.root)['next_login'], 'private-mesa')
+                else:
+                    self.assert_bypass()
+
+
+class GraphicsBoardGate(unittest.TestCase):
+    """The graphics exception never broadens the existing J713 preflight."""
+
+    def test_graphics_preflight_refuses_every_other_identity_before_commands(self):
+        cases = [(board['target'], identity(board)) for board in BOARDS if board['target'] != 'J715']
+        cases += [('J715 wrong SoC', b'apple,j715\0apple,t6040\0apple,arm-platform\0'),
+                  ('J715 near board', b'apple,j715x\0apple,t8132\0'),
+                  ('J715 near SoC', b'apple,j715\0apple,t8132x\0'),
+                  ('J715 unterminated', b'apple,j715\0apple,t8132'),
+                  ('J715 mixed boards', b'apple,j715\0apple,j713\0apple,t8132\0'),
+                  ('J715 duplicate board', b'apple,j715\0apple,j715\0apple,t8132\0')]
+        for label, compatible in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                path = root / COMPATIBLE
+                path.parent.mkdir(parents=True)
+                path.write_bytes(compatible)
+                before = snapshot(root)
+                with unittest.mock.patch.object(CHANNEL.subprocess, 'run', side_effect=never):
+                    with self.assertRaises(CHANNEL.Refused):
+                        CHANNEL.graphics_preflight(root, CHANNEL.Machine(root))
+                self.assertEqual(snapshot(root), before)
 
 
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND

@@ -52,7 +52,8 @@ def check(workflows):
             need(isinstance(job, dict), label + ': invalid job')
             if not isinstance(job, dict):
                 continue
-            need(job.get('runs-on') in ('ubuntu-24.04', 'macos-15'), label + ': standard hosted runner required')
+            runners = ('ubuntu-26.04-arm',) if filename == 'packages.yml' else ('ubuntu-24.04', 'macos-15')
+            need(job.get('runs-on') in runners, label + ': standard hosted runner required')
             need('uses' not in job and 'container' not in job and 'services' not in job,
                  label + ': reusable jobs or containers require separate review')
             need(job.get('continue-on-error', 'false') == 'false', label + ': cannot ignore failure')

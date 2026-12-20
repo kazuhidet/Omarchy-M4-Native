@@ -1,0 +1,4 @@
+# actionlint 1.7.12 lacks this GitHub-hosted label. check-workflows.py
+# permits it only for the native package build and publish jobs.
+self-hosted-runner:
+  labels: [ubuntu-26.04-arm]
